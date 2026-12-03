@@ -245,22 +245,23 @@ def main():
 
         colors = {"small": "#d62728", "medium": "#ff7f0e", "large": "#2ca02c"}
 
-        def stacked_bar(ax, labels, pct_rows):
-            """pct_rows: list of dicts {'small_pct':.., 'medium_pct':.., 'large_pct':..} aligned with labels."""
+        def grouped_bar(ax, labels, pct_rows, bar_width=0.25):
+            """One cluster of 3 side-by-side bars (small/medium/large) per label, % on top of each bar."""
             x = range(len(labels))
-            bottom = [0] * len(labels)
-            for size in ("small", "medium", "large"):
+            for i, size in enumerate(("small", "medium", "large")):
+                offset = (i - 1) * bar_width
                 vals = [row[f"{size}_pct"] for row in pct_rows]
-                ax.bar(x, vals, bottom=bottom, label=size, color=colors[size])
-                bottom = [b + v for b, v in zip(bottom, vals)]
+                xs = [xi + offset for xi in x]
+                bars = ax.bar(xs, vals, width=bar_width, label=size, color=colors[size])
+                ax.bar_label(bars, fmt="%.1f%%", padding=2, fontsize=8)
             ax.set_xticks(list(x))
             ax.set_xticklabels(labels, rotation=20, ha="right")
             ax.set_ylabel("% des instances")
-            ax.set_ylim(0, 100)
+            ax.set_ylim(0, 112)  # headroom so the top labels aren't clipped
 
         # 1) comparaison globale entre datasets (train+val combinés)
-        fig, ax = plt.subplots(figsize=(6, 4))
-        stacked_bar(ax, summary["dataset"].tolist(), summary.to_dict("records"))
+        fig, ax = plt.subplots(figsize=(7, 4.5))
+        grouped_bar(ax, summary["dataset"].tolist(), summary.to_dict("records"))
         ax.set_title("Répartition petit/moyen/grand par dataset (train+val)")
         ax.legend()
         fig.tight_layout()
@@ -274,8 +275,8 @@ def main():
                 g = g.set_index("split").reindex(wanted_splits).dropna(how="all")
                 if g.empty:
                     continue
-                fig, ax = plt.subplots(figsize=(4, 4))
-                stacked_bar(ax, g.index.tolist(), g.to_dict("records"))
+                fig, ax = plt.subplots(figsize=(5, 4.5))
+                grouped_bar(ax, g.index.tolist(), g.to_dict("records"))
                 ax.set_title(dataset_name)
                 ax.legend()
                 fig.tight_layout()
