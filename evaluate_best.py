@@ -82,6 +82,7 @@ def evaluate(run, split, device, project_dir):
     data_yaml = DATASET_YAML[run["dataset"]]
     print(f"\n=== {run['run']} ({run['dataset']}, {run['model']}) — split={split} ===")
     model = YOLO(str(run["best"]))
+    n_layers, n_params, _n_grads, gflops = model.info(verbose=True, imgsz=run["imgsz"])
     results = model.val(
         data=data_yaml,
         imgsz=run["imgsz"],
@@ -103,6 +104,9 @@ def evaluate(run, split, device, project_dir):
         "run": run["run"],
         "model": run["model"],
         "dataset": run["dataset"],
+        "layers": n_layers,
+        "parameters": n_params,
+        "GFLOPs": gflops,
         "precision": box.mp,
         "recall": box.mr,
         "mAP50": box.map50,
