@@ -20,7 +20,7 @@ Examples:
     python analyze_object_sizes.py --per-class                       # breakdown by class too
     python analyze_object_sizes.py --splits train,val,test           # include test too
     python analyze_object_sizes.py --small-thresh 16 --medium-thresh 64   # custom side (px) cutoffs
-    python analyze_object_sizes.py --plot                            # overall PNG + one PNG per dataset (train vs val)
+    python analyze_object_sizes.py --no-plot                         # skip the matplotlib PNGs (saved by default)
 """
 
 import argparse
@@ -167,8 +167,8 @@ def main():
     ap.add_argument("--medium-thresh", type=float, default=96, help="side (px) under which an object is 'medium' (else 'large'; COCO default: 96)")
     ap.add_argument("--per-class", action="store_true", help="also print/save the small/medium/large breakdown per class")
     ap.add_argument("--splits", default="train,val", help="comma-separated splits to include (default: train,val -- excludes test)")
-    ap.add_argument("--outdir", default=str(REPO_ROOT / "analysis" / "object_sizes"), help="where to save the CSVs/plot")
-    ap.add_argument("--plot", action="store_true", help="save a comparison PNG (all datasets) + one PNG per dataset (train vs val)")
+    ap.add_argument("--outdir", default=str(REPO_ROOT / "analysis" / "object_sizes"), help="where to save the CSVs/plots")
+    ap.add_argument("--no-plot", action="store_true", help="skip the matplotlib PNGs (saved by default: a comparison across datasets + one per dataset train vs val)")
     args = ap.parse_args()
 
     datasets_dir = Path(args.datasets_dir)
@@ -237,7 +237,7 @@ def main():
         print(per_class.round(1).to_string(index=False))
         print(f"Sauvegardé: {per_class_path}")
 
-    if args.plot:
+    if not args.no_plot:
         import matplotlib
 
         matplotlib.use("Agg")
