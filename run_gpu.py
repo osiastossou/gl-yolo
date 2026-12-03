@@ -107,7 +107,7 @@ def yolo_version(name: str) -> int:
     return 12 if name.startswith("Y12") else 11
 
 
-def build_command(model_yaml, data_yaml, outname, epochs, imgsz, version, nice=None, gpu_mem_frac=None, resume=False):
+def build_command(model_yaml, data_yaml, outname, epochs, imgsz, version, nice=None, gpu_mem_frac=None, resume=False, batch=16):
     """Build the `python train.py ...` argv for one run, optionally niced, VRAM-capped and resumed."""
     cmd = []
     if nice is not None:
@@ -122,6 +122,7 @@ def build_command(model_yaml, data_yaml, outname, epochs, imgsz, version, nice=N
         "-data", data_yaml,
         "-outname", outname,
         "-epochs", str(epochs),
+        "-batch", str(batch),
     ]
     if gpu_mem_frac is not None:
         cmd += ["-gpu-mem-frac", str(gpu_mem_frac)]
@@ -239,14 +240,14 @@ def collect_jobs(sweep, imgsz, epochs, skip_existing, runs_dir="runs"):
     return jobs
 
 
-def run_job(job, epochs, imgsz, gpu_id, dry_run, nice=None, gpu_mem_frac=None):
+def run_job(job, epochs, imgsz, gpu_id, dry_run, nice=None, gpu_mem_frac=None, batch=16):
     """Run one job pinned to `gpu_id`, logging its output to `logs/<name><imgsz>.log`.
 
     Returns True on success (or in dry-run mode), False if the subprocess failed.
     """
     version = yolo_version(job["name"])
     cmd = build_command(
-        job["model_yaml"], job["data_yaml"], job["outname"], epochs, imgsz, version, nice, gpu_mem_frac, job["resume"]
+        job["model_yaml"], job["data_yaml"], job["outname"], epochs, imgsz, version, nice, gpu_mem_frac, job["resume"], batch
     )
     tag = f"{job['name']} ({job['dataset_name']})"
     print(f"[GPU {gpu_id}] démarre {tag}: {' '.join(cmd)}")
@@ -266,7 +267,7 @@ def run_job(job, epochs, imgsz, gpu_id, dry_run, nice=None, gpu_mem_frac=None):
     return ok
 
 
-def run_sweep(sweep, epochs, imgsz, gpu_ids, skip_existing=True, dry_run=False, nice=None, gpu_mem_frac=None, runs_dir="runs"):
+def run_sweep(sweep, epochs, imgsz, gpu_ids, skip_existing=True, dry_run=False, nice=None, gpu_mem_frac=None, runs_dir="runs", batch=16):
     """Run every (dataset, architecture) pair in `sweep`, spread across `gpu_ids`.
 
     One worker thread per GPU pulls jobs from a shared queue (so a GPU that finishes
@@ -284,6 +285,9 @@ def run_sweep(sweep, epochs, imgsz, gpu_ids, skip_existing=True, dry_run=False, 
         dry_run: Print the commands instead of executing them.
         runs_dir: Folder (relative to the repo root) to read/write <name><imgsz>/ results in,
             instead of the default "runs" (e.g. "runs-vincent" for a separate imgsz=1280 batch).
+        batch: Batch size for every run in this sweep (default: 16; lower it, e.g. 8 or 4, if a
+            run OOMs -- this is most likely to matter at imgsz=1280, especially for the heavier
+            architectures like COMBO).
 
     Returns:
         List of names whose run failed (non-zero exit code).
@@ -307,7 +311,7 @@ def run_sweep(sweep, epochs, imgsz, gpu_ids, skip_existing=True, dry_run=False, 
             except queue.Empty:
                 return
             try:
-                if not run_job(job, epochs, imgsz, gpu_id, dry_run, nice, gpu_mem_frac):
+                if not run_job(job, epochs, imgsz, gpu_id, dry_run, nice, gpu_mem_frac, batch):
                     with lock:
                         failures.append(job["name"])
             finally:
@@ -377,6 +381,12 @@ if __name__ == "__main__":
         "Défaut: aucune limite.",
     )
     parser.add_argument(
+        "--batch", type=int, default=16,
+        help="Taille de batch pour tous les runs du sweep (défaut: 16). À réduire (ex: 8, 4) en cas de "
+        "CUDA OutOfMemoryError, notamment à -imgsz 1280 où les modèles les plus lourds (COMBO, GLCCP) "
+        "peuvent dépasser la VRAM disponible dès le batch 16.",
+    )
+    parser.add_argument(
         "--datasets", type=str, default=None,
         help="Filtre par dataset_name séparés par des virgules (ex: 'DT' ou 'DT,VD'). Défaut: tous.",
     )
@@ -422,6 +432,7 @@ if __name__ == "__main__":
         nice=args.nice or None,
         gpu_mem_frac=args.gpu_mem_frac,
         runs_dir=args.runs_dir,
+        batch=args.batch,
     )
 
     if not args.dry_run and not args.no_zip:
