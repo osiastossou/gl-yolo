@@ -11,12 +11,16 @@ objects a dataset is (cf. DOTA v1.5: tiny objects <10px added vs v1.0; VisDrone:
 
 Does not import ultralytics (avoids pulling in cv2/torch) -- only PyYAML, Pillow, pandas.
 
+Only the train/val splits are analyzed by default (test often has no public labels, and in
+MVA.yaml "test" is literally an alias of "val" -- counting it in would double-count instances).
+
 Examples:
     python analyze_object_sizes.py                                  # DOTAv1.5-split, VisDrone, MVA
     python analyze_object_sizes.py --yaml ultralytics/cfg/datasets/DOTAv1.5.yaml
     python analyze_object_sizes.py --per-class                       # breakdown by class too
+    python analyze_object_sizes.py --splits train,val,test           # include test too
     python analyze_object_sizes.py --small-thresh 16 --medium-thresh 64   # custom side (px) cutoffs
-    python analyze_object_sizes.py --plot                            # also save a comparison PNG
+    python analyze_object_sizes.py --plot                            # overall PNG + one PNG per dataset (train vs val)
 """
 
 import argparse
@@ -68,12 +72,12 @@ def bucket(area_px, small_thresh, medium_thresh):
     return "large"
 
 
-def load_dataset_yaml(yaml_path: Path, datasets_dir: Path):
+def load_dataset_yaml(yaml_path: Path, datasets_dir: Path, wanted_splits):
     cfg = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
     root = datasets_dir / cfg["path"]
     names = cfg.get("names", {})
     splits = {}
-    for split in ("train", "val", "test"):
+    for split in wanted_splits:
         rel = cfg.get(split)
         if not rel:
             continue
@@ -83,7 +87,7 @@ def load_dataset_yaml(yaml_path: Path, datasets_dir: Path):
     return names, splits
 
 
-def analyze_split(images_dir: Path, names: dict, small_thresh: float, medium_thresh: float, desc: str):
+def analyze_split(images_dir: Path, split: str, names: dict, small_thresh: float, medium_thresh: float, desc: str):
     labels_dir = images_dir_to_labels_dir(images_dir)
     label_files = sorted(labels_dir.glob("*.txt"))
     rows = []
@@ -113,15 +117,19 @@ def analyze_split(images_dir: Path, names: dict, small_thresh: float, medium_thr
                 n_malformed += 1
                 continue
 
-            rows.append((names.get(cls_id, cls_id), area_px, bucket(area_px, small_thresh, medium_thresh)))
+            rows.append((split, names.get(cls_id, cls_id), area_px, bucket(area_px, small_thresh, medium_thresh)))
 
     return rows, n_missing_img, n_malformed
 
 
+def size_pct(size_series):
+    return size_series.value_counts(normalize=True).reindex(["small", "medium", "large"]).fillna(0) * 100
+
+
 def summarize(rows, dataset_name):
-    df = pd.DataFrame(rows, columns=["class", "area_px", "size"])
+    df = pd.DataFrame(rows, columns=["split", "class", "area_px", "size"])
     total = len(df)
-    overall = df["size"].value_counts(normalize=True).reindex(["small", "medium", "large"]).fillna(0) * 100
+    overall = size_pct(df["size"])
     overall_df = pd.DataFrame(
         {
             "dataset": dataset_name,
@@ -141,7 +149,14 @@ def summarize(rows, dataset_name):
         per_class_df = per_class.join(counts).reset_index().rename(columns={"small": "small_pct", "medium": "medium_pct", "large": "large_pct"})
         per_class_df.insert(0, "dataset", dataset_name)
 
-    return overall_df, per_class_df
+    per_split_df = None
+    if total:
+        per_split = df.groupby("split")["size"].value_counts(normalize=True).unstack().reindex(columns=["small", "medium", "large"]).fillna(0) * 100
+        counts = df.groupby("split").size().rename("n_instances")
+        per_split_df = per_split.join(counts).reset_index().rename(columns={"small": "small_pct", "medium": "medium_pct", "large": "large_pct"})
+        per_split_df.insert(0, "dataset", dataset_name)
+
+    return overall_df, per_class_df, per_split_df
 
 
 def main():
@@ -151,15 +166,17 @@ def main():
     ap.add_argument("--small-thresh", type=float, default=32, help="side (px) under which an object is 'small' (COCO default: 32)")
     ap.add_argument("--medium-thresh", type=float, default=96, help="side (px) under which an object is 'medium' (else 'large'; COCO default: 96)")
     ap.add_argument("--per-class", action="store_true", help="also print/save the small/medium/large breakdown per class")
+    ap.add_argument("--splits", default="train,val", help="comma-separated splits to include (default: train,val -- excludes test)")
     ap.add_argument("--outdir", default=str(REPO_ROOT / "analysis" / "object_sizes"), help="where to save the CSVs/plot")
-    ap.add_argument("--plot", action="store_true", help="save a stacked-bar PNG comparing datasets")
+    ap.add_argument("--plot", action="store_true", help="save a comparison PNG (all datasets) + one PNG per dataset (train vs val)")
     args = ap.parse_args()
 
     datasets_dir = Path(args.datasets_dir)
     outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)
+    wanted_splits = [s.strip() for s in args.splits.split(",") if s.strip()]
 
-    overall_rows, per_class_rows = [], []
+    overall_rows, per_class_rows, per_split_rows = [], [], []
 
     for yaml_arg in args.yaml.split(","):
         yaml_path = Path(yaml_arg)
@@ -170,14 +187,14 @@ def main():
             print(f"[skip] {yaml_path} introuvable")
             continue
 
-        names, splits = load_dataset_yaml(yaml_path, datasets_dir)
+        names, splits = load_dataset_yaml(yaml_path, datasets_dir, wanted_splits)
         if not splits:
-            print(f"[skip] {dataset_name}: aucun split train/val/test trouvé sous {datasets_dir / '...'}")
+            print(f"[skip] {dataset_name}: aucun split {'/'.join(wanted_splits)} trouvé sous {datasets_dir / '...'}")
             continue
 
         rows, n_missing_img, n_malformed = [], 0, 0
         for split, images_dir in splits.items():
-            r, mi, ma = analyze_split(images_dir, names, args.small_thresh, args.medium_thresh, desc=f"{dataset_name}/{split}")
+            r, mi, ma = analyze_split(images_dir, split, names, args.small_thresh, args.medium_thresh, desc=f"{dataset_name}/{split}")
             rows += r
             n_missing_img += mi
             n_malformed += ma
@@ -185,10 +202,12 @@ def main():
         if n_missing_img or n_malformed:
             print(f"  [{dataset_name}] {n_missing_img} labels sans image associée, {n_malformed} lignes mal formées ignorées")
 
-        overall_df, per_class_df = summarize(rows, dataset_name)
+        overall_df, per_class_df, per_split_df = summarize(rows, dataset_name)
         overall_rows.append(overall_df)
         if per_class_df is not None:
             per_class_rows.append(per_class_df)
+        if per_split_df is not None:
+            per_split_rows.append(per_split_df)
         overall_df.round(2).to_csv(outdir / f"{dataset_name}_sizes.csv", index=False)
 
     if not overall_rows:
@@ -201,6 +220,14 @@ def main():
     print("\n=== Résumé (taux d'objets petit/moyen/grand) ===")
     print(summary.round(1).to_string(index=False))
     print(f"\nSauvegardé: {summary_path}")
+
+    per_split = pd.concat(per_split_rows, ignore_index=True) if per_split_rows else None
+    if per_split is not None:
+        per_split_path = outdir / "summary_per_split.csv"
+        per_split.round(2).to_csv(per_split_path, index=False)
+        print("\n=== Par split (train vs val) ===")
+        print(per_split.round(1).to_string(index=False))
+        print(f"Sauvegardé: {per_split_path}")
 
     if args.per_class and per_class_rows:
         per_class = pd.concat(per_class_rows, ignore_index=True)
@@ -216,22 +243,45 @@ def main():
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
+        colors = {"small": "#d62728", "medium": "#ff7f0e", "large": "#2ca02c"}
+
+        def stacked_bar(ax, labels, pct_rows):
+            """pct_rows: list of dicts {'small_pct':.., 'medium_pct':.., 'large_pct':..} aligned with labels."""
+            x = range(len(labels))
+            bottom = [0] * len(labels)
+            for size in ("small", "medium", "large"):
+                vals = [row[f"{size}_pct"] for row in pct_rows]
+                ax.bar(x, vals, bottom=bottom, label=size, color=colors[size])
+                bottom = [b + v for b, v in zip(bottom, vals)]
+            ax.set_xticks(list(x))
+            ax.set_xticklabels(labels, rotation=20, ha="right")
+            ax.set_ylabel("% des instances")
+            ax.set_ylim(0, 100)
+
+        # 1) comparaison globale entre datasets (train+val combinés)
         fig, ax = plt.subplots(figsize=(6, 4))
-        x = range(len(summary))
-        bottom = [0] * len(summary)
-        for size, color in zip(["small", "medium", "large"], ["#d62728", "#ff7f0e", "#2ca02c"]):
-            vals = summary[f"{size}_pct"].tolist()
-            ax.bar(x, vals, bottom=bottom, label=size, color=color)
-            bottom = [b + v for b, v in zip(bottom, vals)]
-        ax.set_xticks(list(x))
-        ax.set_xticklabels(summary["dataset"], rotation=20, ha="right")
-        ax.set_ylabel("% des instances")
-        ax.set_title("Répartition petit/moyen/grand par dataset")
+        stacked_bar(ax, summary["dataset"].tolist(), summary.to_dict("records"))
+        ax.set_title("Répartition petit/moyen/grand par dataset (train+val)")
         ax.legend()
         fig.tight_layout()
-        plot_path = outdir / "object_sizes.png"
+        plot_path = outdir / "object_sizes_overall.png"
         fig.savefig(plot_path, dpi=150)
         print(f"Graphique sauvegardé: {plot_path}")
+
+        # 2) un plot par dataset, train vs val
+        if per_split is not None:
+            for dataset_name, g in per_split.groupby("dataset"):
+                g = g.set_index("split").reindex(wanted_splits).dropna(how="all")
+                if g.empty:
+                    continue
+                fig, ax = plt.subplots(figsize=(4, 4))
+                stacked_bar(ax, g.index.tolist(), g.to_dict("records"))
+                ax.set_title(dataset_name)
+                ax.legend()
+                fig.tight_layout()
+                per_ds_path = outdir / f"object_sizes_{dataset_name}.png"
+                fig.savefig(per_ds_path, dpi=150)
+                print(f"Graphique sauvegardé: {per_ds_path}")
 
 
 if __name__ == "__main__":
