@@ -61,6 +61,7 @@ MODEL_SWEEP = [
             "Y11GL-MVA": "ultralytics/cfg/models/11/yolo11-sppf-gl.yaml",
             "Y11GLCCP-MVA": "ultralytics/cfg/models/11/yolo11-gl-ccp.yaml",
             "Y11CCP-MVA": "ultralytics/cfg/models/11/yolo11-ccp.yaml",
+            "Y11CCPSCC-MVA": "ultralytics/cfg/models/11/yolo11-ccp-sppfcspc.yaml",
             "Y11SCC-MVA": "ultralytics/cfg/models/11/yolo11-gl-sppfcspc-cbam.yaml",
             "Y11T-MVA": "ultralytics/cfg/models/11/yolo11-tosa.yaml",
             "Y11COMBO-MVA": "ultralytics/cfg/models/11/yolo11-tosa-scc-carafe.yaml",
@@ -76,6 +77,7 @@ MODEL_SWEEP = [
             "Y11GL-DT": "ultralytics/cfg/models/11/yolo11-sppf-gl.yaml",
             "Y11GLCCP-DT": "ultralytics/cfg/models/11/yolo11-gl-ccp.yaml",
             "Y11CCP-DT": "ultralytics/cfg/models/11/yolo11-ccp.yaml",
+            "Y11CCPSCC-DT": "ultralytics/cfg/models/11/yolo11-ccp-sppfcspc.yaml",
             "Y11SCC-DT": "ultralytics/cfg/models/11/yolo11-gl-sppfcspc-cbam.yaml",
             "Y11T-DT": "ultralytics/cfg/models/11/yolo11-tosa.yaml",
             "Y11COMBO-DT": "ultralytics/cfg/models/11/yolo11-tosa-scc-carafe.yaml",
@@ -91,6 +93,7 @@ MODEL_SWEEP = [
             "Y11GL-VD": "ultralytics/cfg/models/11/yolo11-sppf-gl.yaml",
             "Y11GLCCP-VD": "ultralytics/cfg/models/11/yolo11-gl-ccp.yaml",
             "Y11CCP-VD": "ultralytics/cfg/models/11/yolo11-ccp.yaml",
+            "Y11CCPSCC-VD": "ultralytics/cfg/models/11/yolo11-ccp-sppfcspc.yaml",
             "Y11SCC-VD": "ultralytics/cfg/models/11/yolo11-gl-sppfcspc-cbam.yaml",
             "Y11T-VD": "ultralytics/cfg/models/11/yolo11-tosa.yaml",
             "Y11COMBO-VD": "ultralytics/cfg/models/11/yolo11-tosa-scc-carafe.yaml",
@@ -181,7 +184,7 @@ def _epochs_done(outname):
         return 0
 
 
-def collect_jobs(sweep, imgsz, epochs, skip_existing):
+def collect_jobs(sweep, imgsz, epochs, skip_existing, runs_dir="runs"):
     """Flatten MODEL_SWEEP into a job list, skipping finished runs and resuming interrupted ones.
 
     A run only counts as finished when results.csv shows it actually reached `epochs` --
@@ -199,7 +202,7 @@ def collect_jobs(sweep, imgsz, epochs, skip_existing):
                 print(f"[skip] {name}: pas de YAML renseigné.")
                 continue
 
-            outname = f"runs/{name}{imgsz}"
+            outname = f"{runs_dir}/{name}{imgsz}"
             weights_dir = REPO_ROOT / outname / "weights"
             done = _epochs_done(outname)
             if skip_existing and done >= epochs:
@@ -263,7 +266,7 @@ def run_job(job, epochs, imgsz, gpu_id, dry_run, nice=None, gpu_mem_frac=None):
     return ok
 
 
-def run_sweep(sweep, epochs, imgsz, gpu_ids, skip_existing=True, dry_run=False, nice=None, gpu_mem_frac=None):
+def run_sweep(sweep, epochs, imgsz, gpu_ids, skip_existing=True, dry_run=False, nice=None, gpu_mem_frac=None, runs_dir="runs"):
     """Run every (dataset, architecture) pair in `sweep`, spread across `gpu_ids`.
 
     One worker thread per GPU pulls jobs from a shared queue (so a GPU that finishes
@@ -279,11 +282,13 @@ def run_sweep(sweep, epochs, imgsz, gpu_ids, skip_existing=True, dry_run=False, 
         skip_existing: Skip a run if its results.csv already shows `epochs` completed epochs
             (lets you resume an interrupted sweep without redoing finished runs).
         dry_run: Print the commands instead of executing them.
+        runs_dir: Folder (relative to the repo root) to read/write <name><imgsz>/ results in,
+            instead of the default "runs" (e.g. "runs-vincent" for a separate imgsz=1280 batch).
 
     Returns:
         List of names whose run failed (non-zero exit code).
     """
-    jobs = collect_jobs(sweep, imgsz, epochs, skip_existing)
+    jobs = collect_jobs(sweep, imgsz, epochs, skip_existing, runs_dir)
     if not jobs:
         print("Rien à exécuter.")
         return []
@@ -322,20 +327,20 @@ def run_sweep(sweep, epochs, imgsz, gpu_ids, skip_existing=True, dry_run=False, 
     return failures
 
 
-def zip_runs_dir(zip_name="runs.zip"):
-    """Zip the `runs/` results directory into `zip_name` at the repo root.
+def zip_runs_dir(runs_dir="runs", zip_name="runs.zip"):
+    """Zip the `runs_dir` results directory into `zip_name` at the repo root.
 
-    Returns the path to the archive, or None if there was no `runs/` folder to zip.
+    Returns the path to the archive, or None if there was no `runs_dir` folder to zip.
     """
-    runs_dir = REPO_ROOT / "runs"
-    if not runs_dir.exists():
-        print(f"[zip] {runs_dir} n'existe pas, rien à zipper.")
+    runs_path = REPO_ROOT / runs_dir
+    if not runs_path.exists():
+        print(f"[zip] {runs_path} n'existe pas, rien à zipper.")
         return None
 
     zip_path = REPO_ROOT / zip_name
     base_name = str(zip_path.with_suffix(""))  # shutil appends the .zip extension itself
-    archive = shutil.make_archive(base_name, "zip", root_dir=REPO_ROOT, base_dir="runs")
-    print(f"[zip] {runs_dir} -> {archive}")
+    archive = shutil.make_archive(base_name, "zip", root_dir=REPO_ROOT, base_dir=runs_dir)
+    print(f"[zip] {runs_path} -> {archive}")
     return archive
 
 
@@ -378,8 +383,13 @@ if __name__ == "__main__":
     parser.add_argument(
         "--models", type=str, default=None,
         help="Filtre par préfixe de modèle séparés par des virgules (ex: 'Y11,Y12,Y11T' pour prioriser les "
-        "baselines + TOSA). Préfixes valides: Y11, Y12, Y11NOSPPF, Y11GL, Y11GLCCP, Y11CCP, Y11SCC, Y11T, Y11COMBO. "
+        "baselines + TOSA). Préfixes valides: Y11, Y12, Y11NOSPPF, Y11GL, Y11GLCCP, Y11CCP, Y11CCPSCC, Y11SCC, Y11T, Y11COMBO. "
         "Défaut: tous.",
+    )
+    parser.add_argument(
+        "--runs-dir", type=str, default="runs",
+        help="Dossier (relatif à la racine du repo) où lire/écrire les <name><imgsz>/ (défaut: runs). "
+        "Utile pour reprendre un lot séparé, ex: 'runs-vincent' pour les runs imgsz=1280.",
     )
     args = parser.parse_args()
 
@@ -411,9 +421,10 @@ if __name__ == "__main__":
         dry_run=args.dry_run,
         nice=args.nice or None,
         gpu_mem_frac=args.gpu_mem_frac,
+        runs_dir=args.runs_dir,
     )
 
     if not args.dry_run and not args.no_zip:
-        zip_runs_dir(args.zip_name)
+        zip_runs_dir(args.runs_dir, args.zip_name)
 
     sys.exit(1 if failed else 0)
