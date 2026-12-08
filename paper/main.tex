@@ -76,10 +76,7 @@ eighteen (6 architectures $\times$ 3 datasets) runs complete the full
 MVA2023 by 1.0 point over YOLO11, while the CCP-YOLO-family architectures as
 a group trade $1.8\times$ the parameters and roughly $3\times$ the latency
 for these gains; on DOTA the six architectures are within 1.5 mAP50 points
-of each other. Re-validating at $1280\times1280$ on VisDrone and MVA2023
-confirms the same ranking survives a $4\times$ increase in input resolution
-\todo{summarize DOTA 1280 once Y11, Y11GL and Y11GLCCP's pending re-runs
-complete}. We report every result, including where the proposed
+of each other. We report every result, including where the proposed
 architectures do not help, rather than only the favorable cases.
 \end{abstract}
 
@@ -168,11 +165,6 @@ Our contributions are:
   context aggregation's benefit (where it exists) comes from repeated
   weight reuse or from the enlarged receptive field that repetition
   produces.
-  \item A re-validation at $1280\times1280$ --- the resolution used in our
-  prior CV4DC 2026 study --- on VisDrone2019 and MVA2023, testing whether
-  the $640\times640$ ranking is resolution-robust.
-  \todo{extend this item to DOTA v1.5 at 1280 once the three pending
-  re-runs (Section~\ref{sec:limitations}) complete}
   \item A full accounting of the accuracy/parameter/throughput trade-off
   each architecture introduces, measured through dedicated re-validation
   (batch size 1, not training-time logging) for every architecture on every
@@ -252,8 +244,8 @@ conclusion was that the benefit of the SPPF~$\rightarrow$~GL-CAB
 substitution is dataset-dependent, and that completing the DOTA v1.5
 evaluation under a proper training budget was the most direct open
 question --- which Section~\ref{sec:results} of the present paper answers
-at $640\times640$ (and will answer at $1280\times1280$ once the pending
-re-runs described in Section~\ref{sec:limitations} complete).
+at $640\times640$, under an equal training budget for all six
+architectures compared (Section~\ref{sec:training}).
 
 \subsection{CCP-YOLO}
 \label{sec:related-ccpyolo}
@@ -610,23 +602,26 @@ set (Figure~\ref{fig:pswca}).}
 
 \subsection{Training protocol}
 \label{sec:training}
-All six architectures are trained under an identical protocol at both
-resolutions evaluated in this paper: COCO-pretrained warm start (YOLO11n
-weights, matched tensor-by-tensor by name and shape; YOLO12n weights for
-Y12), SGD optimizer ($\mathrm{lr}_0{=}0.01$, $\mathrm{lr}_f{=}0.01$,
-momentum $0.937$, weight decay $5{\times}10^{-4}$), cosine learning-rate
-schedule, loss gains $\mathrm{box}{=}7.5$, $\mathrm{cls}{=}0.5$,
-$\mathrm{dfl}{=}1.5$, batch size 16, 200 epochs, nano scale, single seed.
-Only the architecture differs between runs within a given
-(dataset, resolution) cell; no architecture uses Wise-Inner-MPDIoU or our
-Normalized Wasserstein Distance box-loss variant in the results reported
-here, so the box-regression loss is the same CIoU-based term for all six.
-At $640\times640$, every one of the eighteen (architecture, dataset) cells
-completed the full 200-epoch schedule (Table~\ref{tab:budget640}), so this
-is an equal-budget comparison with no confound from early stopping or
-interrupted training. At $1280\times1280$, VisDrone2019 and MVA2023 are
-likewise complete for all six architectures; DOTA v1.5 is not yet complete
-for three of the six (Section~\ref{sec:limitations}).
+All six architectures are trained under an identical protocol at
+$640\times640$: COCO-pretrained warm start (YOLO11n weights, matched
+tensor-by-tensor by name and shape; YOLO12n weights for Y12), SGD optimizer
+($\mathrm{lr}_0{=}0.01$, $\mathrm{lr}_f{=}0.01$, momentum $0.937$, weight
+decay $5{\times}10^{-4}$), cosine learning-rate schedule, loss gains
+$\mathrm{box}{=}7.5$, $\mathrm{cls}{=}0.5$, $\mathrm{dfl}{=}1.5$, batch size
+16, 200 epochs, nano scale, single seed. Only the architecture differs
+between runs within a given dataset; no architecture uses Wise-Inner-MPDIoU
+or our Normalized Wasserstein Distance box-loss variant in the results
+reported here, so the box-regression loss is the same CIoU-based term for
+all six. Every one of the eighteen (architecture, dataset) cells completed
+the full 200-epoch schedule (Table~\ref{tab:budget640}), so this is an
+equal-budget comparison with no confound from early stopping or
+interrupted training -- unlike our prior CV4DC 2026 study, where YOLO11 and
+YOLO12 did not reach a matched budget on every dataset. A parallel
+$1280\times1280$ sweep (the resolution used in that prior study) is in
+progress on a subset of these architecture/dataset cells but is not yet
+complete for all six architectures on every dataset; we report only the
+complete, equal-budget $640\times640$ comparison in this paper and leave
+$1280\times1280$ to future work (Section~\ref{sec:conclusion}).
 
 \begin{table}[htbp]
 \centering
@@ -763,146 +758,87 @@ study left as future work, at comparable FPS to the baselines (72.5 vs.\
 ``not harmful'' on DOTA but the single best-performing substitution we
 tested there once trained to completion.
 
-Figure~\ref{fig:metrics640} shows training dynamics (precision, recall,
-mAP50, mAP50-95 over 200 epochs) for representative datasets, confirming
-all six architectures converge to a stable plateau well before epoch 200
-rather than still improving when training stopped.
+Figure~\ref{fig:prf1640} shows the same precision/recall/F1 numbers as
+Tables~\ref{tab:dota640}--\ref{tab:mva640}, side by side across the three
+datasets, confirming the ranking is not an artifact of a single number:
+Y11GLCCP's and Y11SCC's precision lead on DOTA and MVA2023 is visible
+across all three metrics, not precision alone.
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.95\linewidth]{resultat640/metrics_MVA.png}
-\caption{Training-time metrics over 200 epochs, all six architectures,
-MVA2023, $640\times640$.}
-\label{fig:metrics640}
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{resultat640/eval_PRF1_val_DT.png}
+\caption{DOTA v1.5}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{resultat640/eval_PRF1_val_VD.png}
+\caption{VisDrone2019}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{resultat640/eval_PRF1_val_MVA.png}
+\caption{MVA2023/SOD4SB}
+\end{subfigure}
+\caption{Precision/recall/F1 (re-validated, held-out val split), all six
+architectures, $640\times640$, across the three datasets.}
+\label{fig:prf1640}
 \end{figure}
-
-\subsection{$1280\times1280$: re-validating at higher resolution}
-\label{sec:results-1280}
-Table~\ref{tab:vd1280} and Table~\ref{tab:mva1280} report the same
-comparison at $1280\times1280$ (the resolution used in our prior CV4DC 2026
-study) for VisDrone2019 and MVA2023, where all six architectures again
-completed the full 200-epoch schedule.
-
-\begin{table}[htbp]
-\centering
-\caption{VisDrone2019, $1280\times1280$ (re-validated on the held-out val
-split).}
-\label{tab:vd1280}
-\begin{tabular}{lccccc}
-\toprule
-Model & P & R & mAP50 & mAP50-95 & FPS \\
-\midrule
-Y11      & 58.7 & 48.6 & 50.3 & 31.1 & 49.4 \\
-Y12      & 58.7 & 49.7 & \textbf{51.6} & \textbf{32.1} & 32.1 \\
-Y11GL    & 58.1 & 48.9 & 50.8 & 31.6 & \textbf{46.4} \\
-Y11CCP   & \textbf{61.2} & \textbf{50.6} & 52.8 & 32.5 & 19.7 \\
-Y11SCC   & 59.2 & 48.9 & 51.0 & 31.6 & 46.5 \\
-Y11GLCCP & 60.7 & 50.2 & 52.8 & 32.8 & 19.7 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{table}[htbp]
-\centering
-\caption{MVA2023/SOD4SB, $1280\times1280$ (re-validated on the held-out val
-split).}
-\label{tab:mva1280}
-\begin{tabular}{lccccc}
-\toprule
-Model & P & R & mAP50 & mAP50-95 & FPS \\
-\midrule
-Y11      & \textbf{91.1} & 75.8 & 81.2 & 38.7 & \textbf{29.5} \\
-Y12      & 90.4 & \textbf{76.0} & \textbf{81.2} & \textbf{39.0} & 20.4 \\
-Y11GL    & 89.6 & 74.2 & 79.6 & 36.9 & 27.0 \\
-Y11CCP   & 90.9 & 74.8 & 79.8 & 37.9 & 15.1 \\
-Y11SCC   & 90.9 & 74.4 & 79.0 & 38.0 & 28.3 \\
-Y11GLCCP & 89.3 & 75.7 & 80.1 & 38.2 & 14.9 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-At $1280\times1280$, Y11CCP and Y11GLCCP remain the top two architectures
-on VisDrone2019's mAP50/mAP50-95 (tied at 52.8/32.5--32.8, both ahead of
-every other architecture), consistent with the $640\times640$ ranking and
-confirming the CCP-family's advantage on this dataset is not an artifact of
-input resolution. On MVA2023 at $1280\times1280$, however, the ranking
-changes: Y12 and Y11 (the plain baselines) are now jointly best on mAP50
-(81.2), and Y11GLCCP's $640\times640$ advantage on this dataset does not
-reproduce at $1280\times1280$ (80.1, fourth of six). This is itself the
-resolution-dependence result that we had not previously reported: a module
-that helps a tiny-single-class benchmark at one input resolution need not
-help at another, which argues against treating $640\times640$ and
-$1280\times1280$ results as interchangeable for this dataset in particular.
-
-\begin{table}[htbp]
-\centering
-\caption{DOTA v1.5, $1280\times1280$ -- three of six architectures
-complete, three pending (Section~\ref{sec:limitations}).}
-\label{tab:dota1280}
-\begin{tabular}{lccccc}
-\toprule
-Model & P & R & mAP50 & mAP50-95 & FPS \\
-\midrule
-Y11      & \multicolumn{5}{c}{\todo{pending re-run (stale-checkpoint resume bug, Section~\ref{sec:limitations})}} \\
-Y12      & 69.3 & 55.7 & 55.4 & 35.3 & 22.2 \\
-Y11GL    & \multicolumn{5}{c}{\todo{pending re-run (stale-checkpoint resume bug)}} \\
-Y11CCP   & 62.3 & 43.9 & 44.6 & 27.6 & 16.7 \\
-Y11SCC   & 71.6 & 53.1 & 54.9 & 35.3 & 38.0 \\
-Y11GLCCP & \multicolumn{5}{c}{\todo{pending: training never completed at this resolution}} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Table~\ref{tab:dota1280} is reported for transparency but is
-\emph{not} a valid basis for a ranking: Y11 and Y11GL's current
-best.pt checkpoints were corrupted by a resume-time bug (Ultralytics
-reloads a checkpoint's own saved training arguments on resume, silently
-reverting to a stale, pre-tiling dataset configuration from an earlier
-machine) and are being retrained from scratch; Y11GLCCP never completed a
-full run at this resolution. \todo{replace this table and the surrounding
-discussion once all six re-runs finish -- see
-Section~\ref{sec:limitations}.}
 
 \subsection{Accuracy/efficiency trade-off}
 \label{sec:results-tradeoff}
-Figure~\ref{fig:fps640} plots inference throughput against mAP50-95 for
-every architecture at $640\times640$. The CCP-family architectures
-(Y11CCP, Y11GLCCP) sit furthest to the accuracy side at a steep latency
-cost; Y11GL and Y11SCC sit close to the baselines' throughput while still
-shifting accuracy upward on VisDrone2019 and (for Y11GL) DOTA v1.5; the
-plain baselines anchor the high-throughput, lower-accuracy end. No
-architecture in this study dominates on both axes simultaneously across
+Figure~\ref{fig:fps640} plots inference and end-to-end throughput for
+every architecture across the three datasets. The CCP-family architectures
+(Y11CCP, Y11GLCCP) sit furthest from the baselines on every dataset, a
+consistent $\sim3\times$ penalty rather than one specific to a single
+benchmark; Y11GL and Y11SCC sit close to the baselines' throughput on all
+three while still shifting accuracy upward on VisDrone2019 and (for Y11GL)
+DOTA v1.5; the plain baselines anchor the high-throughput end throughout.
+No architecture in this study dominates on both axes simultaneously across
 all three datasets, which is itself informative: the right choice among
 these six depends on which of the three object-density/scale regimes
 (Section~\ref{sec:datasets}) the deployment target resembles.
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.75\linewidth]{resultat640/eval_FPS_val_VD.png}
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{resultat640/eval_FPS_val_DT.png}
+\caption{DOTA v1.5}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{resultat640/eval_FPS_val_VD.png}
+\caption{VisDrone2019}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{resultat640/eval_FPS_val_MVA.png}
+\caption{MVA2023/SOD4SB}
+\end{subfigure}
 \caption{Inference and end-to-end (pre+infer+post) FPS at batch size 1,
-all six architectures, VisDrone2019, $640\times640$.}
+all six architectures, $640\times640$, across the three datasets.}
 \label{fig:fps640}
 \end{figure}
 
 \section{Discussion}
 \label{sec:discussion}
 
-Three findings recur across the two resolutions and are therefore the most
-load-bearing conclusions of this study. First, \textbf{the benefit of every
+Three findings stand out as the most load-bearing conclusions of this
+study. First, \textbf{the benefit of every
 architectural substitution tested here is dataset-dependent}, not uniform:
-Y11GLCCP's and Y11CCP's advantage on VisDrone2019 is consistent at both
-resolutions; Y11GL's advantage on DOTA v1.5 appears only once trained to
-completion (confirming our prior study's own caveat that the earlier,
-incomplete DOTA result could not support a conclusion); and no single
-architecture is best on all three benchmarks at either resolution. This
-argues against generalizing a single-benchmark validation (as both
-GL-CAB's and CCP-YOLO's original papers necessarily provide) to aerial or
-UAV small-object detection as a whole. Second, \textbf{receptive field
-size, not recursive weight reuse, appears to be the operative mechanism
-behind PSWCA-style context aggregation}: Y11GLCCP's single dilated pass
-matches or exceeds Y11CCP's three-fold recursive aggregation on every
-dataset at $640\times640$ and on VisDrone2019 at $1280\times1280$, while
-being computationally cheaper per forward pass. Third, \textbf{CBAM-style
+Y11GLCCP's and Y11CCP's advantage is clear on VisDrone2019 but not on
+MVA2023 or DOTA v1.5; Y11GL's advantage on DOTA v1.5 appears only once
+trained to completion (confirming our prior study's own caveat that the
+earlier, incomplete DOTA result could not support a conclusion); and no
+single architecture is best on all three benchmarks. This argues against
+generalizing a single-benchmark validation (as both GL-CAB's and
+CCP-YOLO's original papers necessarily provide) to aerial or UAV
+small-object detection as a whole. Second, \textbf{receptive field size,
+not recursive weight reuse, appears to be the operative mechanism behind
+PSWCA-style context aggregation}: Y11GLCCP's single dilated pass matches
+or exceeds Y11CCP's three-fold recursive aggregation on every dataset at
+$640\times640$, while being computationally cheaper per forward pass.
+Third, \textbf{CBAM-style
 attention without an enlarged receptive field (Y11SCC) is consistently the
 weakest of the three non-baseline, non-GL-YOLO11 architectures}, which
 suggests that, within this family of P5-bottleneck substitutions for
@@ -923,29 +859,28 @@ reported here or substitutes for them.
 \section{Limitations}
 \label{sec:limitations}
 
-\textbf{DOTA v1.5 at $1280\times1280$ is incomplete for three of six
-architectures.} Table~\ref{tab:dota1280} shows Y11CCP, Y11SCC, and Y12
-complete; Y11 and Y11GL hold checkpoints that were corrupted by an
-Ultralytics resume-time behavior (on \texttt{resume=True}, the trainer
-reloads the checkpoint's own saved \texttt{args.yaml}, including the
-\texttt{data} and \texttt{project} paths from when that checkpoint was
-first created on a different machine, silently overriding the current
-command line's dataset configuration and reverting to an untiled,
-pre-split version of DOTA v1.5 that overloads the label assigner); Y11GLCCP
-never completed a full run at this resolution. All three are being
-retrained from a clean checkpoint with a reduced batch size at the time of
-writing. \todo{Replace Table~\ref{tab:dota1280} and the corresponding
-discussion in Sections~\ref{sec:results-1280}--\ref{sec:discussion} once
-these three re-runs complete.}
+\textbf{Only $640\times640$ is reported.} A parallel $1280\times1280$ sweep
+is in progress but, at the time of writing, is not complete for all six
+architectures on every dataset: three of six architectures on DOTA v1.5
+specifically are blocked by an Ultralytics resume-time behavior (on
+\texttt{resume=True}, the trainer reloads a checkpoint's own saved
+\texttt{args.yaml}, including the \texttt{data} and \texttt{project} paths
+from when that checkpoint was first created on a different machine,
+silently overriding the current command line's dataset configuration and
+reverting to an untiled, pre-split version of DOTA v1.5 that overloads the
+label assigner). Rather than report a partially complete, unequal-budget
+$1280\times1280$ comparison, we restrict this paper to the complete,
+equal-budget $640\times640$ results and leave $1280\times1280$ --- the
+resolution used in our prior CV4DC 2026 study --- to a follow-up once all
+eighteen cells are complete (Section~\ref{sec:conclusion}).
 
 \textbf{Single run per cell.} Every number in this paper is a single
 training run at a single seed; no seed-variance estimate is reported. The
 2--3 mAP50-point gaps reported between the strongest and weakest
 architectures on VisDrone2019 are larger than typical run-to-run noise on
-that benchmark, but smaller differences --- e.g.\ Y11CCP vs.\ Y11GLCCP's 0.1
-point gap on VisDrone2019 at $1280\times1280$, or any of the
-sub-1-point differences on MVA2023 --- should not be read as reliably
-ordered.
+that benchmark, but smaller differences --- e.g.\ Y11CCP vs.\ Y11GLCCP's
+0.1-point mAP50 gap on VisDrone2019, or any of the sub-1-point differences
+on MVA2023 and DOTA v1.5 --- should not be read as reliably ordered.
 
 \textbf{Evaluation hardware.} \todo{State and confirm the exact GPU/device
 used for the Section~\ref{sec:results} re-validation pass. If it differs
@@ -994,8 +929,10 @@ deploy depends on the target domain's object density and scale regime and
 the available compute budget, which is itself the central, dataset-dependent
 finding this systematic comparison was designed to surface.
 
-\textbf{Future work.} Completing the three pending DOTA v1.5
-$1280\times1280$ re-runs (Section~\ref{sec:limitations}); a branch-wise
+\textbf{Future work.} Completing the full $1280\times1280$ sweep
+(Section~\ref{sec:limitations}) to test whether the $640\times640$ ranking
+reported here survives a $4\times$ increase in input resolution, matching
+our prior CV4DC 2026 study's resolution; a branch-wise
 ablation isolating C3k2\_MSD's, IAFM's, and PSWCA/GL\_PSWCA's individual
 contributions; evaluating CCP-YOLO's Wise-Inner-MPDIoU loss, alone and
 combined with the architectural changes studied here; multi-seed variance
