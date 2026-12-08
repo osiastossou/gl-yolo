@@ -14,6 +14,47 @@ Sénégal~\cite{demey2012ricebirds}. Le riz y est une culture vivrière
 stratégique, et ces pertes fragilisent directement la sécurité alimentaire
 des producteurs locaux.
 
+Le problème dépasse largement le seul cas sénégalais. Le travailleur à
+bec rouge (\emph{Quelea quelea}), considéré comme le ravageur aviaire le
+plus important des cultures céréalières dans les zones semi-arides
+d'Afrique, peut détruire la totalité d'une parcelle non protégée en
+quelques jours lorsque les bandes -- qui comptent fréquemment plusieurs
+millions d'individus -- s'abattent sur un champ en phase de
+maturation~\cite{cheke2018quelea}. La réponse historiquement dominante à
+cette menace a été la pulvérisation aérienne d'avicides organophosphorés
+(fenthion), dont la toxicité pour les espèces non ciblées et les
+écosystèmes environnants est aujourd'hui bien documentée, ce qui motive
+la recherche d'alternatives moins dommageables pour
+l'environnement~\cite{cheke2018quelea} -- une préoccupation directement
+alignée avec la motivation de cette thèse : remplacer une réponse
+chimique indiscriminée par une détection ciblée, permettant de
+n'intervenir qu'au moment et à l'endroit précis où un oiseau ravageur
+menace effectivement la récolte. Le tableau~\ref{tab:intro-pertes}
+résume les ordres de grandeur rapportés par la littérature pour ces deux
+contextes, suédois et ouest-africain.
+
+\begin{table}[htbp]
+\centering
+\caption{Pertes économiques dues aux oiseaux ravageurs rapportées par la
+littérature, pour les deux contextes cités dans ce chapitre.}
+\label{tab:intro-pertes}
+\small
+\begin{tabular}{p{2.6cm}p{3.4cm}p{5.6cm}}
+\toprule
+Contexte & Période & Perte rapportée \\
+\midrule
+Suède & 2000--2015 & 2\,194 plaintes, $\approx$\,34\,500\,t de récoltes
+endommagées~\cite{montras2019cropdamage} \\
+Vallée du fleuve Sénégal (riz) & 2003--2007 & $\approx$\,4,7 milliards de
+FCFA/an (7,1~M€), soit 13,2\,\% de la production potentielle en moyenne
+sur les saisons humides~\cite{demey2012ricebirds} \\
+Afrique semi-aride (céréales, \emph{Quelea quelea}) & -- & Destruction
+pouvant atteindre la totalité d'une parcelle non protégée en l'absence de
+dissuasion~\cite{cheke2018quelea} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 Les méthodes traditionnelles de lutte contre les oiseaux ravageurs --
 épouvantails, filets de protection, répulsifs chimiques, dispositifs
 sonores ou visuels de dissuasion -- restent largement utilisées, mais
@@ -98,6 +139,52 @@ temps réel~\cite{redmon2016yolo}, une contrainte héritée directement du
 besoin applicatif : un système de dissuasion ne sert à rien s'il réagit
 trop tard.
 
+La figure~\ref{fig:intro-chaine} résume ce cheminement : un problème
+applicatif circonscrit (la lutte contre les oiseaux ravageurs) impose une
+contrainte opérationnelle (détecter tôt, donc à distance), qui se traduit
+en un verrou technique générique (la détection de petits objets), que
+les trois contributions de cette thèse abordent successivement.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=0.9cm and 1.1cm,
+  box/.style={draw, rounded corners, align=center, text width=2.6cm,
+    minimum height=1.1cm, font=\small},
+  contrib/.style={draw, rounded corners, align=center, text width=2.6cm,
+    minimum height=1.3cm, font=\small, fill=gray!12},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+\node[box] (n1) {Oiseaux ravageurs : pertes économiques
+(ch.~\ref{chap:intro})};
+\node[box, right=of n1] (n2) {Dissuasion efficace $\Rightarrow$
+détection précoce, à distance};
+\node[box, right=of n2] (n3) {Oiseau lointain $\Rightarrow$ objet
+de quelques pixels (seuil COCO, 32\,px)};
+\node[box, right=of n3] (n4) {Verrou générique : détection de
+petits objets};
+
+\node[contrib, below=of n2] (c1) {C1 : générique vs.\ spécialisé
+(ch.~\ref{chap:papier1})};
+\node[contrib, right=of c1] (c2) {C2 : GL-YOLO11, premier correctif
+architectural (ch.~\ref{chap:papier2})};
+\node[contrib, right=of c2] (c3) {C3 : comparaison systématique,
+Y11SCC / Y11GLCCP (ch.~\ref{chap:papier3})};
+
+\draw[arr] (n1) -- (n2);
+\draw[arr] (n2) -- (n3);
+\draw[arr] (n3) -- (n4);
+\draw[arr] (n4.south) -- ++(0,-0.35) -| (c2.north);
+\draw[arr] (c1) -- (c2);
+\draw[arr] (c2) -- (c3);
+\end{tikzpicture}
+\caption{La chaîne causale reliant le problème applicatif initial aux
+trois contributions de cette thèse : d'une contrainte de terrain
+(dissuader tôt) à un verrou générique de vision par ordinateur (détecter
+de petits objets), résolu par trois travaux successifs.}
+\label{fig:intro-chaine}
+\end{figure}
+
 \section{Problématique et questions de recherche}
 \label{sec:intro-problematique}
 
@@ -178,6 +265,35 @@ nouvelles architectures (Y11SCC, Y11GLCCP) permettant de tester
 directement si le bénéfice d'une agrégation de contexte provient de la
 répétition récursive d'une opération ou du champ réceptif qu'elle produit.
 \end{description}
+
+Le tableau~\ref{tab:intro-contributions} résume ces trois contributions
+du point de vue de leur statut de publication, de l'architecture ou du
+protocole qu'elles modifient, et des bancs d'essai sur lesquels elles ont
+été évaluées -- une vue d'ensemble à laquelle les
+chapitres~\ref{chap:papier1}--\ref{chap:papier3} renvoient chacun en
+détail.
+
+\begin{table}[htbp]
+\centering
+\caption{Vue d'ensemble des trois contributions de la thèse.}
+\label{tab:intro-contributions}
+\small
+\begin{tabular}{p{1cm}p{4.3cm}p{3.6cm}p{3.2cm}}
+\toprule
+ & Modification / protocole & Bancs d'essai & Statut \\
+\midrule
+C1 & Comparaison YOLOv8 / Faster R-CNN / C3Det sur résolution contrôlée
+& 3 jeux d'oiseaux (haute/basse résolution, mixte) & Publié
+(InterSol~2025)~\cite{tossou2026pestbird} \\
+C2 & SPPF $\rightarrow$ GL-CAB au goulot d'étranglement P5 de YOLO11 &
+VisDrone2019, MVA2023/SOD4SB (DOTA v1.5 incomplet) & Accepté
+(CV4DC~2026)~\cite{tossou2026glyolo11} \\
+C3 & SPPF $\rightarrow$ SPPFCSPC\_CBAM (Y11SCC) ou GL\_PSWCA (Y11GLCCP) ;
+réimplémentation de CCP-YOLO (Y11CCP) & DOTA v1.5, VisDrone2019,
+MVA2023/SOD4SB & En soumission~\cite{tossou2026dilation} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Plan de la thèse}
 \label{sec:intro-plan}

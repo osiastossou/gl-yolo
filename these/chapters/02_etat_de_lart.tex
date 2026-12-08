@@ -1,12 +1,14 @@
 Ce chapitre situe les trois contributions de la thèse par rapport à la
 littérature existante, en suivant le même fil conducteur que
-l'introduction générale : des méthodes de lutte contre les oiseaux
-ravageurs (section~\ref{sec:art-oiseaux}) à l'évolution des architectures
-de détection d'objets, dont YOLO11 -- le socle commun des six
-architectures comparées dans cette thèse -- est l'aboutissement le plus
-récent (section~\ref{sec:art-detecteurs}), puis aux mécanismes
-d'agrégation de contexte, de fusion multi-échelle et d'attention
-spécifiquement mobilisés pour la détection de petits objets
+l'introduction générale. Il part des fondements de l'apprentissage
+profond pour la détection d'objets nécessaires à la lecture du reste du
+chapitre (section~\ref{sec:art-fondements}), puis passe des méthodes de
+lutte contre les oiseaux ravageurs (section~\ref{sec:art-oiseaux}) à
+l'évolution des architectures de détection d'objets, dont YOLO11 -- le
+socle commun des six architectures comparées dans cette thèse -- est
+l'aboutissement le plus récent (section~\ref{sec:art-detecteurs}), puis
+aux mécanismes d'agrégation de contexte, de fusion multi-échelle et
+d'attention spécifiquement mobilisés pour la détection de petits objets
 (section~\ref{sec:art-petits-objets}). La
 section~\ref{sec:art-aerien} resserre ensuite cette discussion sur ce qui
 rend la détection de petits objets \emph{en imagerie aérienne et UAV}
@@ -16,6 +18,138 @@ cette thèse évalue ses contributions. La section~\ref{sec:art-synthese}
 synthétise enfin les manques identifiés dans l'ensemble de cette
 littérature et positionne explicitement les trois contributions par
 rapport à eux.
+
+\section{Fondements de l'apprentissage profond pour la détection d'objets}
+\label{sec:art-fondements}
+
+Cette section rassemble, pour un lecteur non spécialiste, les notions de
+base sur lesquelles s'appuie le reste du chapitre -- squelette
+convolutif, formulation du problème de détection, suppression non
+maximale -- avant d'entrer dans le détail des architectures spécifiques
+aux sections suivantes.
+
+\subsection{Réseaux de neurones convolutifs : des couches de convolution à l'apprentissage de représentations}
+\label{sec:art-cnn}
+
+Un réseau de neurones convolutif traite une image en alternant des
+couches de convolution, qui appliquent un petit noyau de poids partagés
+en tout point de l'image pour produire une carte de caractéristiques
+(\emph{feature map}), et des couches de regroupement (\emph{pooling}),
+qui réduisent la résolution spatiale de cette carte tout en conservant
+l'information la plus saillante~\cite{lecun1998gradient}. L'empilement de
+plusieurs de ces couches construit progressivement une hiérarchie de
+représentations : les premières couches répondent à des motifs visuels
+simples (contours, textures), les couches profondes à des concepts plus
+abstraits (parties d'objets, catégories entières) -- c'est cet
+empilement de couches, dont la profondeur et la largeur varient d'une
+architecture à l'autre, que l'on appelle le \textbf{squelette}
+(\emph{backbone}) d'un détecteur, et c'est précisément ce squelette que
+les six architectures comparées au chapitre~\ref{chap:papier3}
+conservent inchangé, ne modifiant qu'un point précis en son goulot
+d'étranglement (section~\ref{sec:art-yolo11-detail}). AlexNet, le premier
+réseau convolutif profond entraîné à grande échelle sur ImageNet, a
+démontré que cette architecture surpassait nettement les méthodes de
+vision par ordinateur antérieures fondées sur des caractéristiques conçues
+manuellement~\cite{krizhevsky2012alexnet}, déclenchant l'essor de
+l'apprentissage profond en vision par ordinateur. VGG a ensuite montré
+qu'empiler uniformément de petits noyaux de convolution ($3\times3$) sur
+un réseau plus profond améliorait encore la qualité des représentations
+apprises~\cite{simonyan2014vgg}, mais cette profondeur accrue se heurtait
+à une dégradation de l'apprentissage par rétropropagation du gradient à
+travers un grand nombre de couches. ResNet a résolu ce problème en
+introduisant des connexions résiduelles, qui court-circuitent chaque bloc
+de convolutions pour laisser le gradient se propager directement vers
+les couches antérieures~\cite{he2016resnet} -- un principe de
+contournement partiel dont le lien avec la connexion partielle
+inter-étapes de CSPNet (section~\ref{sec:art-petits-objets}) est direct :
+les deux visent, par des moyens différents, à préserver un flux
+d'information (de gradient pour l'un, de caractéristiques pour l'autre)
+qu'un traitement intégralement séquentiel dégraderait. Les squelettes
+utilisés par la famille YOLO (CSPDarknet, puis les blocs C2f et C3k2,
+section~\ref{sec:art-yolo-evolution}) héritent directement de cette
+lignée : convolutions empilées, regroupement spatial progressif, et
+connexions de contournement partielles ou totales pour préserver le flux
+de gradient et de caractéristiques.
+
+\subsection{De la classification à la détection : boîtes englobantes, ancres et suppression non maximale}
+\label{sec:art-detection-task}
+
+La détection d'objets étend la classification d'image -- qui n'attribue
+qu'une étiquette unique à l'image entière -- à la prédiction, pour
+chaque instance d'objet présente dans l'image, à la fois d'une étiquette
+de classe et d'une localisation, usuellement représentée par une boîte
+englobante rectangulaire paramétrée par les coordonnées de son centre et
+ses dimensions (ou, dans le cas d'objets orientés comme ceux de DOTA
+v1.5, par un angle supplémentaire, section~\ref{sec:art-aerien}). R-CNN,
+le premier cadre à combiner des propositions de régions candidates à des
+caractéristiques extraites par un réseau convolutif, a établi ce
+paradigme en deux temps -- proposer, puis classifier et
+affiner~\cite{girshick2014rcnn} -- directement hérité par Faster R-CNN
+(section~\ref{sec:art-detecteurs}), qui remplace la recherche sélective
+d'origine par un réseau de proposition de régions entraînable. Les
+détecteurs à ancres, qu'ils soient à deux étages ou à un seul passage
+(section~\ref{sec:art-detecteurs}), prédisent cette boîte non pas dans
+l'absolu mais comme un \emph{écart} par rapport à un ensemble de boîtes
+de référence prédéfinies (les ancres) de tailles et ratios variés,
+disposées régulièrement sur la carte de caractéristiques -- une
+paramétrisation qui simplifie l'apprentissage de la régression, mais qui
+introduit un hyperparamètre supplémentaire (les tailles et ratios
+d'ancres) potentiellement mal adapté à une distribution de tailles
+d'objets inhabituelle, comme celle des petits objets au cœur de cette
+thèse. Les détecteurs sans ancres (\emph{anchor-free}), tels que YOLOX
+(section~\ref{sec:art-yolo-evolution}), prédisent directement les
+coordonnées de la boîte depuis chaque position de la carte de
+caractéristiques, supprimant cet hyperparamètre au prix d'une
+stratégie d'assignation différente entre prédictions et instances de
+vérité terrain. Dans les deux cas, un même détecteur produit
+typiquement plusieurs prédictions qui se recouvrent largement pour un
+même objet réel ; la \textbf{suppression non maximale} (\emph{Non-Maximum
+Suppression}, NMS) élimine cette redondance en ne conservant, parmi un
+ensemble de boîtes qui se chevauchent au-delà d'un seuil d'IoU
+(section~\ref{sec:art-metriques}), que celle de confiance
+maximale~\cite{neubeck2006nms} -- une étape post-hoc que les détecteurs
+fondés sur les transformeurs comme DETR suppriment entièrement
+(section~\ref{sec:art-detecteurs}), au prix d'un coût d'entraînement
+accru. Enfin, la régression de la boîte elle-même a longtemps reposé sur
+une perte $L_1$ ou $L_2$ appliquée indépendamment à chaque coordonnée,
+avant que des pertes directement fondées sur l'IoU, telles que
+GIoU~\cite{rezatofighi2019giou}, ne soient proposées pour aligner
+l'objectif d'entraînement sur la métrique d'évaluation elle-même
+(section~\ref{sec:art-metriques}) -- une considération pertinente pour
+les petits objets, dont la régression de boîte est, toutes choses égales
+par ailleurs, plus sensible à une erreur de quelques pixels qu'une boîte
+de grande taille.
+
+\subsection{Apprentissage par transfert et poids pré-entraînés}
+\label{sec:art-transfer}
+
+Entraîner un réseau convolutif profond depuis une initialisation
+aléatoire exige typiquement un grand volume de données annotées pour
+éviter le surapprentissage. L'\textbf{apprentissage par transfert}
+contourne cette contrainte en réutilisant, comme point de départ, les
+poids d'un réseau déjà entraîné sur une tâche source disposant de
+davantage de données (le plus souvent la classification sur
+ImageNet~\cite{krizhevsky2012alexnet} ou la détection sur
+COCO~\cite{lin2014coco}), sur l'idée que les représentations apprises aux
+premières couches -- contours, textures -- se transfèrent largement
+d'une tâche visuelle à l'autre, seules les couches les plus profondes
+nécessitant un réapprentissage substantiel pour la tâche
+cible~\cite{pan2010transfer}. Cette pratique est omniprésente dans la
+littérature discutée dans ce chapitre et dans les trois contributions de
+cette thèse : Diakhaby et al.~\cite{diakhaby2022pestbirds} partent d'un
+YOLOv4 pré-entraîné (section~\ref{sec:art-oiseaux-dl}), et les six
+architectures comparées au chapitre~\ref{chap:papier3} partent toutes du
+même poids YOLO11n pré-entraîné sur COCO, précisément pour que
+l'éventuel déséquilibre d'échelle entre ce pré-entraînement générique et
+les bancs d'essai cibles (section~\ref{sec:art-aerien}) affecte toutes
+les architectures de façon égale. L'apprentissage par transfert ne
+résout cependant pas ce déséquilibre d'échelle en lui-même : il
+accélère la convergence et réduit le besoin de données annotées sur la
+tâche cible, mais les caractéristiques transférées restent celles
+apprises sur une distribution de tailles d'objets différente de celle du
+domaine cible -- raison pour laquelle Scale Match~\cite{yu2020tinyperson}
+(section~\ref{sec:art-aerien}) agit en amont du transfert lui-même,
+plutôt que de chercher à le remplacer.
 
 \section{Lutte contre les oiseaux ravageurs : des méthodes traditionnelles à la vision par ordinateur}
 \label{sec:art-oiseaux}
@@ -46,6 +180,40 @@ temps~\cite{shonfield2017aru}, mais restent limitées aux espèces
 vocalement actives, les oiseaux silencieux ne pouvant être détectés que
 visuellement, avec des taux de vocalisation eux-mêmes variables selon
 l'espèce, la saison et le moment de la journée.
+
+Le tableau~\ref{tab:art-traditionnelles} synthétise ces méthodes
+traditionnelles selon leur principe, leur limite dominante et la
+référence qui la documente ; aucune d'entre elles ne satisfait
+simultanément les deux exigences qui motivent cette thèse -- couvrir les
+espèces silencieuses aussi bien que vocales, et fonctionner en continu
+sans présence humaine.
+
+\begin{table}[htbp]
+\centering
+\caption{Méthodes traditionnelles de lutte et de suivi des oiseaux
+ravageurs.}
+\label{tab:art-traditionnelles}
+\small
+\begin{tabular}{p{2.6cm}p{4.4cm}p{4.9cm}}
+\toprule
+Méthode & Principe & Limite dominante \\
+\midrule
+Dissuasion directe & Épouvantails, barrières physiques, modification de
+l'habitat & Efficacité décroissante sans relocalisation
+régulière~\cite{augustina2023review} \\
+Dissuasion bio-acoustique/visuelle & Cris de détresse enregistrés,
+lasers & Accoutumance de l'oiseau, effet qui s'atténue dans le
+temps~\cite{bishop2003auditory,clarke2004deterrent} \\
+Points d'écoute (\emph{point count}) & Observation et dénombrement
+humain dans un rayon et un temps donnés & Erreurs d'estimation de
+distance/position, biais inter-espèces, sensibilité à la présence
+humaine~\cite{ralph1995pointcounts,bibby2000birdcensus} \\
+Enregistrement sonore autonome (ARU) & Capture continue et non biaisée
+des vocalisations & Limité aux espèces vocalement
+actives~\cite{shonfield2017aru} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 Ce constat -- une méthode manuelle fiable mais coûteuse en présence
 humaine, et des méthodes automatisées acoustiques limitées aux espèces
@@ -84,6 +252,58 @@ contribution C1 de cette thèse (chapitre~\ref{chap:papier1}) pose
 explicitement, en comparant un détecteur générique (YOLOv8) à un
 détecteur spécialisé pour les petits objets (C3Det) sur des
 configurations de résolution contrôlées.
+
+Deux travaux supplémentaires, centrés spécifiquement sur l'imagerie
+aérienne par drone plutôt que sur des photographies au sol, confirment la
+pertinence de cette famille de méthodes pour le cas d'usage de cette
+thèse. Hong et al.~\cite{hong2019uavbirds} comparent cinq détecteurs
+(Faster R-CNN, R-FCN, SSD, RetinaNet, YOLO) sur des images d'oiseaux
+captées par drone dans des habitats variés, et concluent que
+l'apprentissage profond combiné à l'imagerie par drone constitue une
+approche globalement adaptée à ce cas d'usage -- sans toutefois isoler
+l'effet de la taille apparente de la cible comme variable indépendante,
+la question que pose précisément la contribution C1. Weinstein et
+al.~\cite{weinstein2022generalbird} entraînent un modèle unique sur
+plusieurs espèces et écosystèmes pour la détection d'oiseaux de grande
+taille en imagerie aérienne à haute résolution, et montrent qu'un
+réglage fin avec seulement un millier d'annotations locales porte le
+rappel moyen à 84\,\% et la précision à 69\,\% sur un nouvel
+écosystème -- un résultat qui souligne, en creux, la difficulté
+persistante de la généralisation inter-domaines pour la détection
+d'oiseaux, y compris sur des cibles de grande taille apparente,
+nettement plus favorables que celles visées par cette thèse. Le
+tableau~\ref{tab:art-dl-oiseaux} récapitule l'ensemble des travaux de
+détection d'oiseaux et d'organismes nuisibles par apprentissage profond
+discutés dans cette section.
+
+\begin{table}[htbp]
+\centering
+\caption{Travaux de détection d'oiseaux et d'organismes nuisibles par
+apprentissage profond.}
+\label{tab:art-dl-oiseaux}
+\small
+\begin{tabular}{p{2.6cm}p{3.1cm}p{3.1cm}p{3.1cm}}
+\toprule
+Étude & Modèle & Domaine & Résultat clé \\
+\midrule
+Nanni et al.~\cite{nanni2020insectpest} & Saillance + CNN & Insectes
+nuisibles & Précision 92,43\,\% (petit jeu de données) \\
+Bhusal et al.~\cite{bhusal2019vineyard} & Super-résolution + CNN &
+Oiseaux en vignoble & Classification améliorée par la super-résolution \\
+Liao et Tian~\cite{liao2021yolov5birds} & YOLOv5 (CSPDarkNet) & Espèces
+d'oiseaux & Précision 95,36\,\%, mAP 91,28\,\% \\
+Diakhaby et al.~\cite{diakhaby2022pestbirds} & YOLOv4 pré-entraîné &
+Oiseaux ravageurs, champs de riz & mAP 96\,\% ; antécédent direct de
+cette thèse \\
+Hong et al.~\cite{hong2019uavbirds} & Faster R-CNN, R-FCN, SSD,
+RetinaNet, YOLO & Oiseaux, imagerie par drone & Apprentissage profond
+jugé globalement adapté \\
+Weinstein et al.~\cite{weinstein2022generalbird} & Modèle générique
+multi-espèces & Oiseaux de grande taille, imagerie aérienne & Rappel
+84\,\%/précision 69\,\% après réglage fin (1\,000 annotations) \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 Au-delà de la détection d'oiseaux en tant que telle, la gestion des
 populations d'oiseaux ravageurs a également fait l'objet d'une
@@ -176,6 +396,37 @@ d'architectures, se concentrant sur les variantes dérivées de YOLO11, qui
 restent la référence dominante pour le déploiement temps réel en
 imagerie aérienne et UAV.
 
+Le tableau~\ref{tab:art-yolo-evolution} récapitule cette évolution
+version par version, en indiquant pour chacune le changement principal
+qu'elle introduit par rapport à la version précédente.
+
+\begin{table}[htbp]
+\centering
+\caption{Évolution de la famille YOLO.}
+\label{tab:art-yolo-evolution}
+\small
+\begin{tabular}{p{1.6cm}p{6.4cm}p{3cm}}
+\toprule
+Version & Changement principal & Référence \\
+\midrule
+YOLO (v1) & Détection formulée comme régression unique sur l'image
+entière & \cite{redmon2016yolo} \\
+YOLOv3 & Prédictions à trois échelles de carte de caractéristiques &
+\cite{redmon2018yolov3} \\
+YOLOv4 & CSPDarknet53, agrégation de chemins, ensemble de techniques
+d'entraînement & \cite{bochkovskiy2020yolov4} \\
+YOLOv5 & Implémentation PyTorch (Ultralytics), sans publication
+scientifique formelle & \cite{jocher2023ultralytics} \\
+YOLOX & Conception \emph{anchor-free}, tête de détection découplée &
+\cite{ge2021yolox} \\
+YOLOv7 & Bloc SPPCSPC (SPP + CSP) & \cite{wang2023yolov7} \\
+YOLO11 & C3k2, C2PSA (attention par zones au goulot d'étranglement) &
+Ultralytics \\
+YOLO12 & Squelette centré sur l'attention (R-ELAN) & \cite{tian2025yolov12} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \subsection{L'architecture YOLO11, socle commun des six architectures comparées}
 \label{sec:art-yolo11-detail}
 
@@ -234,6 +485,52 @@ images d'oiseaux à basse résolution face à des détecteurs génériques
 (YOLOv8, Faster R-CNN) est précisément l'observation empirique qui a
 réorienté cette thèse vers la détection de petits objets en tant que
 problème central.
+
+\subsection{Métriques d'évaluation de la détection d'objets}
+\label{sec:art-metriques}
+
+Les trois contributions de cette thèse (chapitres~\ref{chap:papier1}
+à~\ref{chap:papier3}) rapportent systématiquement les mêmes métriques ;
+on les définit ici une fois pour toutes plutôt que de les répéter à
+chaque chapitre. Une détection est jugée correcte si son chevauchement
+avec une boîte de vérité terrain, mesuré par l'intersection sur union
+(\emph{Intersection over Union}, IoU)
+\begin{equation}
+\mathrm{IoU}(B_p, B_g) = \frac{\mathrm{aire}(B_p \cap B_g)}{\mathrm{aire}(B_p \cup B_g)},
+\end{equation}
+où $B_p$ est la boîte prédite et $B_g$ la boîte de vérité terrain,
+dépasse un seuil fixé (typiquement 0,5). À partir de ce critère, chaque
+prédiction est classée vrai positif (VP), faux positif (FP) ou faux
+négatif (FN, une vérité terrain non détectée), ce qui donne la
+\textbf{précision} (la proportion des détections produites qui sont
+correctes) et le \textbf{rappel} (la proportion des objets réels
+effectivement détectés) :
+\begin{equation}
+\mathrm{Précision} = \frac{\mathrm{VP}}{\mathrm{VP}+\mathrm{FP}},
+\qquad
+\mathrm{Rappel} = \frac{\mathrm{VP}}{\mathrm{VP}+\mathrm{FN}}.
+\end{equation}
+Le \textbf{score F1}, moyenne harmonique des deux, résume ce compromis en
+une seule valeur :
+\begin{equation}
+F1 = \frac{2 \cdot \mathrm{Précision} \cdot \mathrm{Rappel}}{\mathrm{Précision}+\mathrm{Rappel}}.
+\end{equation}
+Precision et rappel dépendent chacun d'un seuil de confiance choisi sur
+les scores du détecteur ; la précision moyenne (\emph{Average
+Precision}, AP) s'en affranchit en intégrant la précision le long de la
+courbe précision-rappel obtenue en faisant varier ce seuil, pour une
+classe et un seuil d'IoU donnés. Le \textbf{mAP} (\emph{mean Average
+Precision}) moyenne l'AP sur l'ensemble des classes. Deux variantes sont
+rapportées tout au long de cette thèse : le \textbf{mAP@50}, calculé à un
+seuil d'IoU fixé à 0,5 (un critère de chevauchement lâche, qui tolère des
+boîtes imprécisément localisées), et le \textbf{mAP@50:95}, moyenne du
+mAP sur dix seuils d'IoU régulièrement espacés de 0,5 à 0,95, un critère
+nettement plus strict qui pénalise toute imprécision de localisation --
+une distinction particulièrement pertinente pour les petits objets, dont
+une erreur de localisation de quelques pixels seulement suffit à faire
+chuter l'IoU avec la vérité terrain sous un seuil strict, alors que le
+même écart en pixels serait négligeable pour un objet de grande
+taille~\cite{lin2014coco}.
 
 \section{Détection de petits objets : agrégation de contexte et mécanismes d'attention}
 \label{sec:art-petits-objets}
@@ -395,6 +692,45 @@ introduit comme reformulation à passage unique de PSWCA.}
 \label{fig:ccpyolo-lit}
 \end{figure}
 
+Le tableau~\ref{tab:art-synthese-mecanismes} synthétise l'ensemble des
+mécanismes d'agrégation de contexte et d'attention recensés dans cette
+section, en indiquant pour chacun son principe, son coût additionnel et
+son usage dans les contributions de cette thèse.
+
+\begin{table}[htbp]
+\centering
+\caption{Synthèse des mécanismes d'agrégation de contexte et d'attention
+recensés en section~\ref{sec:art-petits-objets}.}
+\label{tab:art-synthese-mecanismes}
+\small
+\begin{tabular}{p{2.1cm}p{4.3cm}p{2cm}p{3.4cm}}
+\toprule
+Mécanisme & Principe & Coût additionnel & Usage dans cette thèse \\
+\midrule
+FPN/PANet~\cite{lin2017fpn,liu2018panet} & Fusion multi-échelle
+descendante puis ascendante & Convolutions de fusion & Cou de YOLO11,
+inchangé (sauf IAFM, C3) \\
+SPP/SPPF~\cite{he2015spp} & Maximum local en cascade multi-échelle &
+Faible (pooling) & Bloc remplacé par les 3 contributions \\
+CSP~\cite{wang2020cspnet} & Scission entrée/contournement partiel &
+Quasi nul & Fondement de SPPCSPC (Y11SCC) \\
+SE/CBAM~\cite{hu2018se,woo2018cbam} & Réévaluation canal puis spatiale
+des caractéristiques & Faible (MLP, pooling) & CBAM dans Y11SCC \\
+Convolutions dilatées~\cite{yu2016dilated} & Élargissement du champ
+réceptif sans pooling ni profondeur & Nul (même nombre de poids) &
+PSWCA, GL\_PSWCA (C3) \\
+Reparamétrisation (RepVGG)~\cite{ding2021repvgg} & Branches parallèles
+algébriquement fusionnables & Élevé à l'entraînement (branches actives) &
+DRB dans C3k2\_MSD (C3) \\
+GL-CAB~\cite{bao2023ddcls} & Branche globale + locale, fusion à porte
+sigmoïde & Modéré (3 branches) & Remplace SPPF (C2) \\
+C3k2\_MSD / IAFM / PSWCA~\cite{xiao2026ccpyolo} & Reparamétrisation
+dilatée ; fusion interactive ; dilatation récursive & Élevé (3
+composants, tout le réseau) & Réimplémentés, Y11CCP et Y11GLCCP (C3) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \section{Ce qui distingue la détection de petits objets en imagerie aérienne et UAV}
 \label{sec:art-aerien}
 
@@ -461,6 +797,24 @@ façon égale et ne peut donc pas expliquer les différences observées entre
 elles -- mais il reste un levier d'amélioration non exploré, explicitement
 identifié comme travail futur au chapitre~\ref{chap:conclusion}.
 
+\textbf{Un déséquilibre de classes à longue traîne.} Au-delà du
+déséquilibre d'échelle, les bancs d'essai aériens présentent typiquement
+une distribution de classes à longue traîne, bien plus marquée qu'en
+imagerie au sol : sur DOTA par exemple, la classe dominante (véhicules
+légers) représente près de 30\,\% des instances annotées tandis que
+plusieurs classes rares en représentent moins de
+1\,\%~\cite{elhagry2022classimbalance}. Une architecture évaluée par une
+métrique moyennée sur les classes (comme le mAP, section~\ref{sec:art-metriques})
+peut ainsi sembler performante tout en échouant largement sur les classes
+rares, qui sont pourtant souvent les instances de plus petite taille
+apparente~\cite{elhagry2022classimbalance}. Les trois contributions de
+cette thèse rapportent le mAP global par banc d'essai plutôt qu'une
+analyse par classe détaillée, un choix de portée qui laisse ouverte la
+question de savoir si le gain éventuel d'un mécanisme d'agrégation de
+contexte est uniformément réparti entre classes fréquentes et rares, ou
+concentré sur les premières -- une limite supplémentaire à verser au
+bilan du chapitre~\ref{chap:conclusion}.
+
 \section{Bancs d'essai aériens et UAV pour la détection de petits objets}
 \label{sec:art-bancs}
 
@@ -486,6 +840,79 @@ plutôt qu'un seul, permet de distinguer un gain architectural spécifique à
 un régime de densité et d'échelle particulier d'un gain plus généralement
 transférable -- une distinction qui structure directement les résultats
 du chapitre~\ref{chap:papier3}.
+
+Le tableau~\ref{tab:art-bancs-stats} rassemble les statistiques
+quantitatives de ces trois bancs d'essai : nombre d'images et
+d'instances annotées, nombre de classes, et style
+d'annotation (axée ou orientée) -- des ordres de grandeur qui rendent
+concrète la diversité de régimes recherchée.
+
+\begin{table}[htbp]
+\centering
+\caption{Statistiques des trois bancs d'essai utilisés dans cette thèse.}
+\label{tab:art-bancs-stats}
+\small
+\begin{tabular}{p{4.0cm}p{2.3cm}p{2.5cm}p{1cm}p{2.9cm}}
+\toprule
+Banc d'essai & Domaine & Images & Cl. & Annotation \\
+\midrule
+DOTA v1.5~\cite{xia2018dota,ding2021dota} & Satellite/aérien (Google
+Earth) & 2\,806 ($\approx$\,403\,000 inst.) & 16 & Boîtes orientées
+(OBB) \\
+VisDrone2019~\cite{zhu2021visdrone} & UAV, scènes urbaines & 10\,209
+(6\,471 entraînement) & 10 & Boîtes axées sur les axes \\
+MVA2023/SOD4SB~\cite{kondo2023mva} & UAV, oiseaux & 39\,070
+($\approx$\,137\,000 inst.\ d'oiseaux) & 1 & Boîtes axées sur les axes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La densité d'instances par image ($\approx$\,144 en moyenne sur DOTA
+v1.5 contre $\approx$\,3,5 sur MVA2023/SOD4SB) illustre numériquement le
+contraste entre les trois régimes évoqué ci-dessus : DOTA v1.5 combine
+de très nombreux objets par image avec une forte hétérogénéité de
+taille entre classes, tandis que MVA2023/SOD4SB isole la difficulté de
+la petite taille apparente sans la complication supplémentaire d'une
+forte densité de classes concurrentes.
+
+La figure~\ref{fig:art-bancs-samples} rend concrets ces trois régimes
+sur un exemple réel de chaque banc d'essai, boîtes de vérité terrain
+superposées. VisDrone2019 et DOTA v1.5 partagent une annotation dense et
+multi-classe, mais s'opposant sur le style de boîte : axée sur les axes
+pour le premier, orientée pour le second (section~\ref{sec:art-aerien}).
+MVA2023/SOD4SB, à l'inverse, isole une unique classe dont les instances
+sont si peu contrastées avec le fond qu'elles échappent facilement à un
+premier coup d'œil -- une image de champ de riz captée par drone, le
+cas d'usage précis ayant motivé cette thèse
+(chapitre~\ref{chap:intro}).
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\linewidth}
+\includegraphics[width=\linewidth]{img/bancs_essai/visdrone_sample.png}
+\caption{VisDrone2019 : boîtes axées sur les axes, classes multiples
+(véhicules, piétons)}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+\includegraphics[width=\linewidth]{img/bancs_essai/dota_sample.png}
+\caption{DOTA v1.5 : boîtes orientées (véhicules, embarcations, quais)}
+\end{subfigure}
+
+\vspace{1em}
+\begin{subfigure}[b]{0.85\linewidth}
+\includegraphics[width=\linewidth]{img/bancs_essai/mva_sample.png}
+\caption{MVA2023/SOD4SB : une seule classe (oiseaux), instances à peine
+distinguables du feuillage -- ce cadrage particulier, nettement plus
+dense que la moyenne du banc d'essai ($\approx$\,3,5 instances/image),
+a été choisi pour que les boîtes restent repérables à cette échelle
+d'impression}
+\end{subfigure}
+\caption{Un exemple annoté de chaque banc d'essai utilisé dans cette
+thèse, illustrant le contraste de densité, de style de boîte et de
+contraste figure-fond discuté dans cette section.}
+\label{fig:art-bancs-samples}
+\end{figure}
 
 \section{Synthèse et positionnement de la thèse}
 \label{sec:art-synthese}

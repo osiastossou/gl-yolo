@@ -63,6 +63,20 @@ utilisée pour évaluer les modèles dans un scénario plus réaliste où les
 deux régimes de taille coexistent.
 \end{itemize}
 
+La constitution de D1 et D2 repose sur une collecte automatisée plutôt
+que sur une campagne de terrain : les images sont extraites du web par
+analyse syntaxique de pages HTML (bibliothèque Beautiful Soup), une
+approche qui permet de réunir rapidement un grand nombre d'images de
+plusieurs espèces sans dépendre d'un déploiement de capteurs sur le
+terrain, au prix d'un contrôle moindre sur la diversité des conditions de
+prise de vue (angle, arrière-plan, luminosité) qu'un jeu de données
+acquis spécifiquement pour l'étude. Le même effectif exact d'images
+ravageur/non-ravageur (1\,338/1\,293) pour D1 et D2 reflète un effort de
+construction en miroir des deux jeux de données, afin que la taille
+apparente de l'oiseau reste la différence la plus saillante entre les
+deux configurations plutôt qu'un effet de taille d'échantillon ou de
+déséquilibre de classe confondu avec elle.
+
 \begin{figure}[htbp]
 \centering
 \begin{subfigure}[b]{0.46\linewidth}
@@ -87,6 +101,31 @@ pour éviter le surapprentissage, et l'ensemble des images redimensionnées
 à une résolution uniforme de $416\times416$ pixels. Chaque image a enfin
 été annotée manuellement par boîte englobante et étiquette de classe
 (oiseau ravageur ou non ravageur).
+
+Le tableau~\ref{tab:p1-splits} donne la répartition approximative de
+chaque jeu de données obtenue par le partitionnement 80/10/10
+(entraînement/validation/test) décrit en
+section~\ref{sec:p1-protocole} ; ces chiffres sont calculés à partir des
+effectifs totaux rapportés ci-dessus et ne figurent pas tels quels dans
+la publication d'origine~\cite{tossou2026pestbird}, qui ne précise que le
+ratio.
+
+\begin{table}[htbp]
+\centering
+\caption{Répartition approximative entraînement/validation/test des trois
+jeux de données (partitionnement 80/10/10).}
+\label{tab:p1-splits}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Jeu & Total & Entraînement & Validation & Test \\
+\midrule
+D1 & 2\,631 & $\approx$\,2\,105 & $\approx$\,263 & $\approx$\,263 \\
+D2 & 2\,631 & $\approx$\,2\,105 & $\approx$\,263 & $\approx$\,263 \\
+D3 & 5\,262 & $\approx$\,4\,210 & $\approx$\,526 & $\approx$\,526 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Modèles comparés}
 \label{sec:p1-modeles}
@@ -114,12 +153,26 @@ l'absence de garantie de fonctionnement en temps réel.
 \label{sec:p1-protocole}
 
 Les expériences ont été menées sur l'environnement cloud Google Colab, à
-l'aide des bibliothèques Python OpenCV, NumPy, TensorFlow et PyTorch.
+l'aide des bibliothèques Python OpenCV, NumPy, TensorFlow et PyTorch. Le
+choix d'une plateforme d'accélération matérielle gratuite et accessible
+n'est pas qu'une commodité logistique : il reflète directement la
+contrainte de ressources limitées identifiée dès l'introduction
+(chapitre~\ref{chap:intro}) comme un frein à l'adoption de ces outils par
+les producteurs agricoles eux-mêmes, et motive, en creux, l'attention
+portée au coût de calcul de chaque modèle comparé
+(section~\ref{sec:p1-modeles}) plutôt qu'à la seule précision brute.
 Chaque jeu de données (D1, D2, D3) a été partitionné en 80\,\%
-entraînement, 10\,\% validation et 10\,\% test. Les métriques retenues
-sont la précision, le rappel, le score F1 et le mAP (à IoU\,=\,50 et à
-IoU\,=\,50:95), calculées séparément pour chacun des trois modèles sur
-chacun des trois jeux de données.
+entraînement, 10\,\% validation et 10\,\% test. Les métriques retenues --
+précision, rappel, score F1, mAP@50 et mAP@50:95, définies formellement
+en section~\ref{sec:art-metriques} -- sont calculées séparément pour
+chacun des trois modèles sur chacun des trois jeux de données. Le
+contraste entre mAP@50 et mAP@50:95 est particulièrement informatif pour
+cette contribution précisément parce qu'il distingue un échec de
+détection (l'objet n'est pas localisé du tout) d'un échec de localisation
+fine (l'objet est détecté mais la boîte prédite chevauche imparfaitement
+la vérité terrain) -- une distinction dont la section~\ref{sec:p1-resultats}
+montre qu'elle se comporte très différemment selon la taille apparente de
+la cible.
 
 \section{Résultats}
 \label{sec:p1-resultats}
@@ -246,6 +299,88 @@ contraste entre YOLOv8 (rapide, performant sur objets de taille usuelle)
 et C3Det (plus coûteux, performant sur petits objets) est la donnée
 empirique qui structure directement la suite de cette thèse.
 
+\section{Discussion}
+\label{sec:p1-discussion}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=7pt,
+  width=0.95\linewidth, height=5.5cm,
+  ylabel={Précision}, ymin=0, ymax=1.05,
+  symbolic x coords={D1, D2, D3},
+  xtick=data,
+  enlarge x limits=0.25,
+  legend style={at={(0.5,1.12)}, anchor=north, legend columns=3,
+    draw=none, font=\small},
+  nodes near coords, every node near coord/.append style={font=\tiny},
+  ]
+\addplot coordinates {(D1,0.9615) (D2,0.7365) (D3,0.8490)};
+\addplot coordinates {(D1,0.90) (D2,0.5210) (D3,0.7105)};
+\addplot coordinates {(D1,0.88) (D2,0.9748) (D3,0.9274)};
+\legend{YOLOv8, Faster R-CNN, C3Det}
+\end{axis}
+\end{tikzpicture}
+\caption{Précision des trois modèles sur D1, D2 et D3. Le classement se
+renverse presque complètement entre D1 (haute résolution) et D2 (basse
+résolution), et D3 (mixte) occupe une position intermédiaire.}
+\label{fig:p1-precision-synthese}
+\end{figure}
+
+La figure~\ref{fig:p1-precision-synthese} rend visuellement explicite le
+renversement de classement déjà commenté section~\ref{sec:p1-resultats} :
+l'écart de précision entre YOLOv8 et C3Det passe de $+8,15$ points en
+faveur de YOLOv8 sur D1 à $-23,83$ points (c'est-à-dire en faveur de
+C3Det) sur D2, avant de se stabiliser à une situation intermédiaire sur
+D3 ($-7,84$ points). Ce renversement n'est pas qu'une question de degré :
+il répond directement à la question~Q1 posée au
+chapitre~\ref{chap:intro} (« les modèles génériques suffisent-ils ? »).
+La réponse qu'apporte cette contribution est négative dès lors que la
+cible devient petite : un détecteur générique optimisé pour la vitesse
+d'inférence (YOLOv8) n'offre aucune garantie de performance en dehors du
+régime de taille sur lequel l'intuition commune le juge habituellement
+adapté, et l'écart se creuse précisément dans le régime
+opérationnellement pertinent pour la détection précoce visée par cette
+thèse (chapitre~\ref{chap:intro}).
+
+Ce résultat ne doit cependant pas être lu comme une simple
+recommandation d'utiliser C3Det en toutes circonstances. Faster R-CNN,
+malgré son coût de calcul également supérieur à YOLOv8, n'obtient le
+meilleur résultat sur aucune des trois configurations : un surcoût de
+calcul ne garantit donc pas, en lui-même, une meilleure robustesse aux
+petits objets -- c'est la conception architecturale spécifique de C3Det
+pour les objets minuscules (section~\ref{sec:art-detecteurs}), et non la
+seule présence d'une étape de proposition de régions, qui explique son
+avantage sur D2. Par ailleurs, C3Det reste un cadre d'annotation
+interactive plutôt qu'un détecteur autonome temps réel au sens strict
+(section~\ref{sec:art-detecteurs}) : son coût de calcul, plus élevé que
+celui de YOLOv8, le rend mal adapté à un déploiement sur le matériel
+contraint visé par l'application finale de cette thèse
+(chapitre~\ref{chap:intro}). Le compromis que cette contribution met en
+évidence -- vitesse contre robustesse aux petits objets -- est donc
+précisément celui que les contributions suivantes cherchent à
+dépasser plutôt qu'à arbitrer, en modifiant un détecteur rapide plutôt
+qu'en lui substituant un détecteur plus coûteux.
+
+Un second coût, moins visible dans les tableaux de résultats mais
+tout aussi réel, mérite d'être signalé : celui de l'annotation des
+données d'entraînement elles-mêmes. Constituer D1 et D2 a exigé
+d'annoter manuellement, par boîte englobante, plusieurs milliers
+d'images ; ce coût croît avec le nombre d'instances par image, et donc
+précisément avec la densité de petits objets -- le régime où les
+instances sont les plus nombreuses et les plus difficiles à repérer pour
+un annotateur humain, comme l'illustre la densité d'oiseaux visible sur
+les bancs d'essai aériens utilisés plus loin dans cette thèse
+(figure~\ref{fig:art-bancs-samples}). C'est précisément ce coût
+d'annotation que C3Det cherche à réduire par construction
+(section~\ref{sec:art-detecteurs}), via son mécanisme de propagation de
+l'influence d'un clic utilisateur à des instances non annotées
+explicitement -- une préoccupation orthogonale à la précision de
+détection proprement dite, mais qui pèse directement sur la faisabilité
+pratique d'étendre cette contribution à des jeux de données plus
+volumineux que D1/D2/D3.
+
 \section{Limites de l'étude}
 \label{sec:p1-limites}
 
@@ -260,6 +395,21 @@ même C3Det rencontre des difficultés à identifier des oiseaux très
 éloignés ou partiellement masqués par l'environnement -- une limite qui
 anticipe directement le verrou technique au cœur des
 chapitres~\ref{chap:papier2} et~\ref{chap:papier3}.
+
+Cette contribution se limite par ailleurs à une classification binaire
+(ravageur/non-ravageur) et ne fournit pas d'identification au niveau de
+l'espèce, une capacité qui serait pourtant utile pour cibler des
+opérations de dissuasion spécifiques à certaines espèces plus
+problématiques que d'autres. Ce choix de portée est délibéré : comme
+discuté au chapitre~\ref{chap:intro} (section~\ref{sec:intro-verrou}),
+l'observation de terrain motivant cette thèse est que la quasi-totalité
+des oiseaux en approche d'un champ en phase de maturation en constitue
+une menace directe, de sorte qu'une détection fiable, sans
+distinction d'espèce, suffit au déclenchement d'une dissuasion -- mais
+cette simplification reste une hypothèse opérationnelle propre au
+contexte applicatif de cette thèse, non une limite inhérente aux
+modèles eux-mêmes, qui pourraient tout aussi bien être entraînés pour une
+classification plus fine si le cas d'usage l'exigeait.
 
 \section{Synthèse et transition}
 \label{sec:p1-synthese}
