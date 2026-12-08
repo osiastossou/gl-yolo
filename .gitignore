@@ -212,4 +212,7 @@ results.csv
 *.out
 *.bbl
 *.blg
+*.bcf
+*.run.xml
+*.toc
 *.synctex.gz

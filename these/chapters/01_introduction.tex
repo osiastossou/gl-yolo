@@ -1,0 +1,206 @@
+\section{Contexte agricole : les oiseaux ravageurs, une menace persistante}
+\label{sec:intro-contexte}
+
+Les oiseaux ravageurs constituent une menace ancienne et mondiale pour la
+production agricole. Une étude menée en Suède entre 2000 et 2015 a recensé
+2\,194 plaintes pour dégâts aux cultures, correspondant à environ
+34\,500 tonnes de récoltes endommagées par diverses espèces
+d'oiseaux~\cite{montras2019cropdamage}. En Afrique de l'Ouest, et plus
+particulièrement au Sénégal, le phénomène est tout aussi préoccupant : entre
+2003 et 2007, la perte économique annuelle moyenne associée aux dégâts
+causés par les oiseaux sur les cultures de riz s'est élevée à environ
+4,7 milliards de FCFA (7,1 millions d'euros) dans la vallée du fleuve
+Sénégal~\cite{demey2012ricebirds}. Le riz y est une culture vivrière
+stratégique, et ces pertes fragilisent directement la sécurité alimentaire
+des producteurs locaux.
+
+Les méthodes traditionnelles de lutte contre les oiseaux ravageurs --
+épouvantails, filets de protection, répulsifs chimiques, dispositifs
+sonores ou visuels de dissuasion -- restent largement utilisées, mais
+souffrent de limites bien documentées : elles sont laborieuses à déployer
+à l'échelle d'un champ, leur efficacité décroît rapidement dans le temps
+si les dispositifs ne sont pas déplacés régulièrement, et certaines
+d'entre elles (répulsifs chimiques) posent des problèmes environnementaux
+(voir~\cite{tossou2026pestbird} pour une revue détaillée de ces
+approches). Ce constat a motivé, au début de ce travail de thèse,
+l'exploration de l'apprentissage profond comme alternative : plutôt que de
+disperser les oiseaux après leur arrivée, pourrait-on les détecter
+automatiquement et déclencher une dissuasion ciblée, réduisant ainsi
+l'effort humain et l'impact environnemental des méthodes classiques ?
+
+\section{Du constat de terrain au verrou technique}
+\label{sec:intro-verrou}
+
+Le point de départ de cette thèse était donc résolument appliqué : lutter
+contre les oiseaux ravageurs dans les champs de riz du Sénégal, puis plus
+largement d'Afrique de l'Ouest. Un premier travail dans cette direction a
+consisté à comparer des modèles de détection d'objets génériques
+(YOLOv8, Faster R-CNN) à un modèle spécialisé pour les petits objets
+(C3Det) sur des images d'oiseaux à haute et basse résolution, afin
+d'évaluer la viabilité de ces outils pour une classification
+ravageur/non-ravageur~\cite{tossou2026pestbird}. Ce premier travail a mis
+en évidence un résultat à la fois attendu et structurant pour la suite de
+la thèse : si les modèles génériques comme YOLOv8 excellent sur des
+images d'oiseaux à haute résolution (précision de 96,15\,\%), c'est un
+modèle conçu spécifiquement pour les petits objets, C3Det, qui s'impose
+nettement sur les images à basse résolution (précision de 97,48\,\% contre
+73,65\,\% pour YOLOv8). Autrement dit, l'écart de performance entre un
+détecteur générique et un détecteur spécialisé se creuse précisément
+quand l'objet à détecter occupe peu de pixels dans l'image.
+
+Ce constat a entraîné un changement de perspective déterminant. En
+observant le comportement des oiseaux autour des champs de riz, on
+remarque que la quasi-totalité des individus qui se dirigent vers un
+champ en phase de maturation en constituent une menace directe : il n'est
+donc pas nécessaire, dans ce contexte opérationnel précis, d'attendre une
+classification fine par espèce pour déclencher une action de dissuasion
+-- la simple détection fiable d'un oiseau en approche suffit à amorcer
+une réponse. Mais pour qu'une dissuasion soit efficace, elle doit
+intervenir \emph{avant} que l'oiseau n'atteigne le champ, c'est-à-dire
+laisser un temps de réaction suffisant pour activer un dispositif
+(sonore, visuel, ou autre). Cela impose de détecter les oiseaux à bonne
+distance, pendant leur approche, plutôt qu'une fois posés dans la
+parcelle.
+
+C'est précisément là que surgit le verrou technique au cœur de cette
+thèse : à longue distance, un oiseau n'occupe plus que quelques pixels
+dans l'image, quelle que soit la résolution d'acquisition. Dans la
+convention établie par le jeu de données COCO, largement utilisée en
+vision par ordinateur, un objet est considéré comme « petit » lorsque son
+plus grand côté mesure moins de 32 pixels~\cite{lin2014coco}. Détecter un
+oiseau tôt, pour pouvoir le dissuader à temps, revient donc très
+concrètement à résoudre un problème de \emph{détection de petits objets}.
+Ce problème n'est pas spécifique à l'ornithologie appliquée : il demeure,
+de l'aveu même des synthèses récentes du domaine, l'un des sous-problèmes
+les moins résolus de la détection d'objets en général, qu'il s'agisse
+d'imagerie satellite, aérienne ou de drones de
+surveillance~\cite{wang2023rsreview}. Le travail de thèse a donc glissé
+d'un problème applicatif circonscrit (la classification ravageur/non-ravageur
+à courte distance) vers un problème plus fondamental et plus largement
+transférable : comment rendre un détecteur d'objets robuste à de très
+petites cibles, dans des conditions de prise de vue aérienne ou par drone,
+qui sont exactement celles dans lesquelles un système de surveillance de
+champ devrait fonctionner ?
+
+Ce glissement explique le choix des deux contributions suivantes de la
+thèse. Plutôt que de rester sur un jeu de données d'oiseaux captés à
+courte distance, les chapitres~\ref{chap:papier2}
+et~\ref{chap:papier3} construisent et valident une capacité générique de
+détection de petits objets sur des bancs d'essai aériens et UAV établis
+(DOTA~\cite{xia2018dota,ding2021dota}, VisDrone2019~\cite{zhu2021visdrone})
+ainsi que sur un banc d'essai constitué spécifiquement d'oiseaux captés
+par drone, MVA2023/SOD4SB~\cite{kondo2023mva}, qui reste donc un point de
+convergence direct avec la motivation agricole initiale. L'architecture
+retenue comme point de départ est YOLO, pour sa capacité reconnue à
+traiter une image en un seul passage et à offrir un bon compromis
+vitesse/précision adapté à un déploiement en
+temps réel~\cite{redmon2016yolo}, une contrainte héritée directement du
+besoin applicatif : un système de dissuasion ne sert à rien s'il réagit
+trop tard.
+
+\section{Problématique et questions de recherche}
+\label{sec:intro-problematique}
+
+La problématique centrale de cette thèse peut donc se formuler ainsi :
+\emph{comment améliorer la capacité des architectures de la famille YOLO
+à détecter des objets de très petite taille apparente dans des images
+aériennes ou issues de drones, sans sacrifier la vitesse d'inférence
+nécessaire à un déploiement en temps réel ?} Cette problématique se
+décline en trois questions de recherche, chacune héritée des limites
+identifiées par le travail qui la précède.
+
+\begin{description}[leftmargin=0pt,style=nextline]
+\item[Q1 -- Les modèles génériques suffisent-ils ?] Un détecteur d'objets
+générique, entraîné et évalué sans adaptation particulière aux petits
+objets, peut-il détecter fiablement des cibles de petite taille apparente,
+ou l'écart avec un modèle spécialisé est-il trop important pour une
+application réelle ? Cette question est posée et répondue au
+chapitre~\ref{chap:papier1} : l'écart observé entre YOLOv8 et C3Det sur
+des images à basse résolution motive la poursuite du travail sur une
+architecture dédiée.
+
+\item[Q2 -- Une modification architecturale ciblée suffit-elle ?]
+Peut-on combler cet écart en modifiant un point précis de l'architecture
+YOLO -- en particulier le goulot d'étranglement situé en fin de
+réseau (P5), où l'information relative aux petits objets est la plus
+susceptible d'avoir été perdue par les réductions de résolution
+successives -- plutôt qu'en changeant entièrement de famille de modèle ?
+Cette question est posée au chapitre~\ref{chap:papier2}, où le bloc
+SPPF de YOLO11 est remplacé par un mécanisme d'agrégation de contexte
+global-local (GL-CAB). La réponse y est nuancée : un gain net est observé
+sur VisDrone2019, marginal sur MVA2023/SOD4SB, et l'évaluation sur DOTA
+v1.5 y reste incomplète -- une limite explicitement assumée, qui ouvre
+directement la question suivante.
+
+\item[Q3 -- Ce gain se généralise-t-il, et par quel mécanisme ?] Le gain
+observé au chapitre~\ref{chap:papier2} est-il spécifique au choix précis
+du module GL-CAB et au banc d'essai sur lequel il a été mesuré, ou
+reflète-t-il un principe plus général d'agrégation de contexte au goulot
+d'étranglement du réseau ? Et lorsqu'un mécanisme d'agrégation de contexte
+aide, son bénéfice provient-il de la répétition récursive d'une
+opération, ou simplement de l'élargissement du champ réceptif que cette
+répétition produit ? Cette question structure le chapitre~\ref{chap:papier3},
+qui complète l'évaluation sur DOTA v1.5, élargit la comparaison à une
+seconde famille architecturale indépendante (CCP-YOLO) et propose deux
+nouvelles architectures conçues pour isoler précisément cette question.
+\end{description}
+
+\section{Contributions de la thèse}
+\label{sec:intro-contributions}
+
+Les contributions de cette thèse correspondent chacune à l'un des trois
+travaux publiés ou soumis au cours de la thèse, présentés dans l'ordre
+chronologique et logique où ils ont été menés.
+
+\begin{description}[leftmargin=0pt,style=nextline]
+\item[C1 -- Évaluation comparative de modèles génériques pour la
+détection d'oiseaux ravageurs] (chapitre~\ref{chap:papier1},
+publié~\cite{tossou2026pestbird}) : constitution de trois jeux de
+données d'oiseaux (haute résolution, basse résolution, mixte),
+comparaison de YOLOv8, Faster R-CNN et C3Det, et mise en évidence de
+l'écart de performance entre détecteurs génériques et spécialisés sur
+petits objets, à l'origine de la réorientation du reste de la thèse vers
+la détection de petits objets en tant que telle.
+
+\item[C2 -- GL-YOLO11, une première contribution architecturale]
+(chapitre~\ref{chap:papier2}, accepté~\cite{tossou2026glyolo11}) :
+substitution du bloc SPPF de YOLO11 par GL-CAB au goulot d'étranglement
+P5, évaluée sur VisDrone2019 et MVA2023/SOD4SB, avec une évaluation
+préliminaire et explicitement incomplète sur DOTA v1.5.
+
+\item[C3 -- Comparaison systématique de six architectures dérivées de
+YOLO11] (chapitre~\ref{chap:papier3}, en cours de
+soumission~\cite{tossou2026dilation}) : complément de l'évaluation sur
+DOTA v1.5 sous budget d'entraînement égal, réimplémentation et évaluation
+cross-domaine d'une seconde famille architecturale (CCP-YOLO, initialement
+validée sur l'inspection de surfaces en acier), et proposition de deux
+nouvelles architectures (Y11SCC, Y11GLCCP) permettant de tester
+directement si le bénéfice d'une agrégation de contexte provient de la
+répétition récursive d'une opération ou du champ réceptif qu'elle produit.
+\end{description}
+
+\section{Plan de la thèse}
+\label{sec:intro-plan}
+
+Le chapitre~\ref{chap:etat-art} propose une synthèse de la littérature
+couvrant l'évolution des architectures de détection d'objets de la
+famille YOLO, les mécanismes d'agrégation de contexte et d'attention
+utilisés pour la détection de petits objets, les principaux bancs
+d'essai aériens et UAV utilisés dans cette thèse, ainsi que les approches
+existantes de lutte contre les oiseaux ravageurs. Les
+chapitres~\ref{chap:papier1}, \ref{chap:papier2}
+et~\ref{chap:papier3} présentent respectivement les contributions C1, C2
+et C3 introduites ci-dessus. Le chapitre~\ref{chap:discussion} propose une
+discussion transversale reliant les enseignements des trois travaux, en
+particulier le constat qu'aucune architecture testée n'est uniformément
+la meilleure et que le compromis précision/coût de calcul pertinent
+dépend du domaine cible -- un enseignement qui rejoint directement la
+contrainte de déploiement en environnement rural à ressources limitées
+identifiée dès le chapitre~\ref{chap:papier1}. Enfin, le
+chapitre~\ref{chap:conclusion} dresse le bilan des contributions de la
+thèse et propose des perspectives de recherche, parmi lesquelles le retour
+explicite vers le système de détection précoce et de dissuasion des
+oiseaux ravageurs qui a motivé ce travail, au-delà des bancs d'essai
+génériques utilisés pour construire et valider la capacité de détection
+de petits objets développée dans les chapitres~\ref{chap:papier2}
+et~\ref{chap:papier3}.

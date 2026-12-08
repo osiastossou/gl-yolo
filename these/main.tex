@@ -1,0 +1,71 @@
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=1.1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
+\addbibresource{references.bib}
+
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO : #1]}}}
+
+\title{\LARGE Détection précoce de petits objets en imagerie aérienne et
+UAV : de la lutte contre les oiseaux ravageurs à l'agrégation de contexte
+dans les architectures YOLO}
+\author{Osias Noël Nicodème Finagnon Tossou}
+\date{}
+
+\begin{document}
+
+\begin{titlepage}
+\maketitle
+\thispagestyle{empty}
+\vfill
+\begin{center}
+\todo{Université / UFR / École doctorale, directeur(s) de thèse, date de soutenance}
+\end{center}
+\end{titlepage}
+
+\tableofcontents
+
+\chapter{Introduction générale}
+\label{chap:intro}
+\input{chapters/01_introduction}
+
+\chapter{État de l'art}
+\label{chap:etat-art}
+\todo{Chapitre à rédiger -- synthèse étendue des Related Work des trois
+papiers, avec recherche documentaire dédiée (évolution YOLO, détection de
+petits objets, benchmarks aériens/UAV, lutte contre les oiseaux ravageurs).}
+
+\chapter{Comparaison de modèles génériques pour la détection d'oiseaux ravageurs}
+\label{chap:papier1}
+\todo{Chapitre à rédiger -- présentation du Papier 1 (publié, InterSol 2025 / Springer LNICST 671).}
+
+\chapter{GL-YOLO11 : une première contribution architecturale}
+\label{chap:papier2}
+\todo{Chapitre à rédiger -- présentation du Papier 2 (accepté, CV4DC 2026).}
+
+\chapter{Comparaison systématique de six architectures YOLO11}
+\label{chap:papier3}
+\todo{Chapitre à rédiger -- présentation du Papier 3 (en cours de soumission).}
+
+\chapter{Discussion générale}
+\label{chap:discussion}
+\todo{Chapitre à rédiger -- synthèse transversale des trois papiers.}
+
+\chapter{Conclusion générale et perspectives}
+\label{chap:conclusion}
+\todo{Chapitre à rédiger -- bilan des contributions et retour au cas d'usage applicatif.}
+
+\printbibliography
+
+\end{document}
