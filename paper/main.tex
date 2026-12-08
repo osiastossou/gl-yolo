@@ -176,7 +176,16 @@ Our contributions are:
 
 \subsection{YOLO baselines}
 \label{sec:related-yolo}
-YOLO11 and YOLO12~\cite{tian2025yolov12} are the two unmodified baselines
+Small object detection remains, by recent surveys' own assessment, one of
+the least solved sub-problems of general object detection: few pixels per
+instance, information loss through repeated downsampling, and high
+intra-class scale variance are recurring, unresolved failure modes across
+architectures~\cite{wang2023rsreview}. Wang et al.~\cite{wang2023rsreview}
+specifically identify feature-pyramid design and context-aggregation at
+the network's coarsest stage as two of the most active lines of attack on
+this problem in remote-sensing and aerial imagery, which is precisely the
+design space this paper's six architectures occupy. YOLO11 and
+YOLO12~\cite{tian2025yolov12} are the two unmodified baselines
 used throughout this study. YOLO12 replaces YOLO11's convolutional backbone
 blocks with an attention-centric R-ELAN design (area attention in place of
 plain convolution at several stages) while keeping a comparable parameter
@@ -191,29 +200,46 @@ happens to be compared against.
 Enlarging a feature map's effective receptive field before it reaches the
 detection head is a recurring idea with several independent lineages. SPP
 (Spatial Pyramid Pooling)~\cite{he2015spp} and its faster reformulation SPPF
-aggregate context through cascaded max-pooling; YOLOv7's
-SPPCSPC~\cite{wang2023yolov7} adds a cross-stage-partial split so that half
-the channels bypass pooling entirely, preserving an unpooled copy alongside
-the aggregated one. CBAM~\cite{woo2018cbam} instead re-weights an existing
-feature map by channel and spatial relevance without changing its
-receptive field. GL-CAB~\cite{bao2023ddcls} (Figure~\ref{fig:glcab})
-combines a global branch (a global-average-pooled, channel-wise descriptor)
-with a local branch (resolution-preserving $1\times1$ convolutions)
-through a sigmoid-gated fusion, avoiding pooling-induced information loss.
-CCP-YOLO's PSWCA~\cite{xiao2026ccpyolo} (detailed in
-Section~\ref{sec:method-ccp}, Figure~\ref{fig:pswca}) enlarges the
-receptive field by reusing one set of convolution weights recursively,
+aggregate context through cascaded max-pooling. CSPNet~\cite{wang2020cspnet}
+introduced the cross-stage-partial split orthogonally to this: splitting a
+stage's input so only half flows through its transform, with the untouched
+half merged back later, specifically to reduce duplicated gradient
+information across stages while preserving the gradient-flow richness a
+full-width transform would otherwise cost; YOLOv7's
+SPPCSPC~\cite{wang2023yolov7} applies this same split around an SPP-style
+pooling branch, so half the channels bypass pooling (and its information
+loss) entirely rather than merely being pooled less aggressively. CBAM~\cite{woo2018cbam}
+instead re-weights an existing feature map by channel and spatial
+relevance without changing its receptive field, building on
+Squeeze-and-Excitation's~\cite{hu2018se} channel-attention mechanism by
+adding a sequential spatial-attention stage. GL-CAB~\cite{bao2023ddcls}
+(Figure~\ref{fig:glcab}) combines a global branch (a global-average-pooled,
+channel-wise descriptor) with a local branch (resolution-preserving
+$1\times1$ convolutions) through a sigmoid-gated fusion, avoiding
+pooling-induced information loss. CCP-YOLO's PSWCA~\cite{xiao2026ccpyolo}
+(detailed in Section~\ref{sec:method-ccp}, Figure~\ref{fig:pswca}) enlarges
+the receptive field by reusing one set of convolution weights recursively,
 three times, at a progressively increasing dilation rate at each step ---
 conceptually closer to SPP/SPPF's repeated application of one operation
 than to GL-CAB's single-pass gating, but not a literal repetition of an
-identical operation. Dilated (atrous) convolutions are a
-fourth, more direct route to the same goal: enlarging a kernel's receptive
-field through an explicit dilation rate instead of either pooling or
-recursion, while preserving spatial resolution~\cite{yu2016dilated}. The
-two architectures we propose in this paper, Y11SCC and Y11GLCCP, each
-recombine two of these lineages (CSP-pooling with attention; recursive
-shared-weight aggregation with dilation), rather than introducing a wholly
-new mechanism.
+identical operation. Dilated (atrous) convolutions are a fourth, more
+direct route to the same goal: enlarging a kernel's receptive field
+through an explicit dilation rate instead of either pooling or recursion,
+while preserving spatial resolution, and composing across layers
+\emph{exponentially} rather than additively when dilation rates are chosen
+to avoid gridding artifacts~\cite{yu2016dilated}. A related, orthogonal
+idea, structural reparameterization~\cite{ding2021repvgg}, trains several
+parallel branches (often at different kernel sizes or dilation rates) that
+are algebraically equivalent, by convolution linearity, to a single larger
+convolution with a structured sparse weight pattern --- the mechanism our
+C3k2\_MSD's Dilated Reparameterization Blocks draw on
+(Section~\ref{sec:method-ccp}, Figure~\ref{fig:drb}). The two architectures
+we propose in this paper, Y11SCC and Y11GLCCP, each recombine two of these
+lineages (CSP-partial pooling with channel/spatial attention; recursive
+shared-weight dilated aggregation with a single fixed-dilation pass),
+rather than introducing a wholly new mechanism --- Section~\ref{sec:method-scc}
+and Section~\ref{sec:method-glccp} argue in detail why each recombination
+should be expected to help, and where it should not.
 
 \begin{figure}[htbp]
 \centering
@@ -284,22 +310,55 @@ contributing idea was originally designed for.
 \label{sec:datasets}
 
 \textbf{DOTA v1.5}~\cite{xia2018dota,ding2021dota} is a large-scale aerial
-imagery benchmark, 16 classes, with oriented bounding-box annotations.
-Native images range up to several thousand pixels per side with sometimes
-thousands of instances each, which overloads YOLO's task-aligned label
-assigner if trained directly; we therefore tile every image into
-$1024\times1024$ patches with a 200-pixel overlap before training and
-validation (\texttt{ultralytics.data.split\_dota.split\_trainval}), consistent
-with standard practice for this dataset.
+imagery benchmark released by Wuhan University and collaborators, built
+from Google Earth imagery and the Chinese GF-2 and JL-1 satellites at a
+ground sample distance around 15\,cm, obtained from the dataset's official
+release (\url{https://captain-whu.github.io/DOTA/}, under the dataset's
+own academic/non-commercial-use terms; redistribution or commercial use
+requires permission from the copyright holder, and the underlying imagery
+is further subject to Google Earth's and the satellite providers' own
+terms). It contains 2,806 images in total, officially split
+train/val/test in roughly a 1/2:1/6:1/3 ratio; the v1.5 revision used here
+adds annotations for objects as small as $<10$\,px (missing from v1.0) and
+a 16th class, \emph{container crane}, over 15 object categories otherwise.
+DOTA's test split has no public ground truth (evaluation is server-side
+only), so, consistent with standard practice for this dataset, we train
+and evaluate on the official train and val splits only. Native images
+range up to several thousand pixels per side with sometimes thousands of
+instances each, which overloads YOLO's task-aligned label assigner if
+trained directly; we therefore tile every image into $1024\times1024$
+patches with a 200-pixel overlap before training and validation
+(\texttt{ultralytics.data.split\_dota.split\_trainval}), which is also
+standard practice for this dataset and is why Table~\ref{tab:sizes}
+reports DOTA's instance count on the \emph{tiled} data (a single large
+instance can be counted once per tile it spans).
 
-\textbf{VisDrone2019}~\cite{zhu2021visdrone} is a UAV-captured benchmark, 10
-classes (pedestrian, people, bicycle, car, van, truck, tricycle,
-awning-tricycle, bus, motor), with axis-aligned annotations and dense,
-multi-class urban traffic scenes.
+\textbf{VisDrone2019}~\cite{zhu2021visdrone} is a UAV-captured benchmark
+from the AISKYEYE team at Tianjin University, obtained from the official
+challenge release (\url{https://github.com/VisDrone/VisDrone-Dataset},
+non-commercial research use only), consisting of 288 video clips and
+10,209 static images captured across 14 different Chinese cities; we use
+its object-detection (DET) subset, 10 classes (pedestrian, people,
+bicycle, car, van, truck, tricycle, awning-tricycle, bus, motor), with
+axis-aligned annotations and dense, multi-class urban traffic and
+pedestrian scenes, split into the official 6,471 train / 548 val images
+(test-dev labels are not public, so, as for DOTA, we use train and val
+only).
 
 \textbf{MVA2023/SOD4SB}~\cite{kondo2023mva} is a single-class
-(\emph{bird}) benchmark of extremely small, low-contrast targets, with
-10,209 images in the version used here (7,531 train / 767 val).
+(\emph{bird}) benchmark introduced for the MVA2023 Small Object Detection
+Challenge for Spotting Birds, obtained from the challenge's official
+release (\url{https://github.com/IIM-TTIJ/MVA2023SmallObjectDetection4SpottingBirds}).
+The full SOD4SB release contains 39,070 images and 137,121 bird instances
+captured by drone-mounted cameras, officially partitioned into a training
+subset (9,759 images), a public test subset (9,699 images), and a
+private, competition-server-held test subset ($\sim$10,000 images) with no
+public ground truth. We use a 7,531/767 train/val partition of the
+publicly released training data (29,037 bird instances total, which
+matches our own independent per-instance size analysis in
+Section~\ref{sec:datasets} exactly), consistent with the subset used in
+our prior CV4DC 2026 study; as for DOTA v1.5 and VisDrone2019, we do not
+use MVA2023's held-out test subset, since it carries no public labels.
 
 Table~\ref{tab:sizes} and Figure~\ref{fig:sizes} report each dataset's
 small/medium/large object-size distribution, computed on the combined
@@ -353,33 +412,34 @@ shows the full backbone/neck/head topology of all six.
 
 \begin{figure}[p]
 \centering
-\begin{subfigure}[b]{0.32\linewidth}
+\begin{subfigure}[b]{0.48\linewidth}
 \includegraphics[width=\linewidth]{img/architectures/arch_yolo11.pdf}
 \caption{YOLO11 (baseline)}
 \end{subfigure}
 \hfill
-\begin{subfigure}[b]{0.32\linewidth}
+\begin{subfigure}[b]{0.48\linewidth}
 \includegraphics[width=\linewidth]{img/architectures/arch_yolo12.pdf}
 \caption{YOLO12 (baseline)}
 \end{subfigure}
-\hfill
-\begin{subfigure}[b]{0.32\linewidth}
+
+\vspace{1em}
+\begin{subfigure}[b]{0.48\linewidth}
 \includegraphics[width=\linewidth]{img/architectures/arch_y11gl.pdf}
 \caption{Y11GL: SPPF $\rightarrow$ GL-CAB at P5}
 \end{subfigure}
-
-\vspace{1em}
-\begin{subfigure}[b]{0.32\linewidth}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
 \includegraphics[width=\linewidth]{img/architectures/arch_y11ccp.pdf}
 \caption{Y11CCP: C3k2 $\rightarrow$ C3k2\_MSD, concat $\rightarrow$ IAFM, SPPF $\rightarrow$ PSWCA}
 \end{subfigure}
-\hfill
-\begin{subfigure}[b]{0.32\linewidth}
+
+\vspace{1em}
+\begin{subfigure}[b]{0.48\linewidth}
 \includegraphics[width=\linewidth]{img/architectures/arch_y11scc.pdf}
 \caption{Y11SCC: YOLO11 backbone/head unchanged, SPPF $\rightarrow$ SPPFCSPC\_CBAM at P5}
 \end{subfigure}
 \hfill
-\begin{subfigure}[b]{0.32\linewidth}
+\begin{subfigure}[b]{0.48\linewidth}
 \includegraphics[width=\linewidth]{img/architectures/arch_y11glccp.pdf}
 \caption{Y11GLCCP: C3k2 $\rightarrow$ C3k2\_MSD, concat $\rightarrow$ IAFM, SPPF $\rightarrow$ GL\_PSWCA}
 \end{subfigure}
@@ -420,19 +480,31 @@ YOLO11 backbone/head topology.
 the backbone (P2 through P5) with a module that splits its input in two,
 passes one half through $n$ repeated Multi-Scale Dilated (MSD) blocks, and
 concatenates the result with the untouched half before a final projection
---- the same split/process/concat skeleton as C3k2 itself, but with MSD in
-place of a plain bottleneck. Each \textbf{MSD} block (Figure~\ref{fig:msd})
-runs its input through three parallel branches (a plain $3\times3$
+--- the same CSP-style split/process/concat skeleton as C3k2
+itself~\cite{wang2020cspnet}, but with MSD in place of a plain bottleneck.
+Each \textbf{MSD} block (Figure~\ref{fig:msd}) runs its input through
+three parallel branches at increasing kernel size (a plain $3\times3$
 convolution, a $5\times5$ Dilated Reparameterization Block, and a
 $7\times7$ Dilated Reparameterization Block), concatenates them, and adds a
-residual connection. Each \textbf{Dilated Reparameterization Block (DRB)}
-(Figure~\ref{fig:drb}) is itself a sum of several same-size-output
-convolutions at different kernel sizes and dilation rates (e.g.\ DRB$_5$:
-a plain $5\times5$; DRB$_7$: a plain $7\times7$, a $5\times5$, and two
-dilated $3\times3$ branches at dilation 2 and 3) --- structurally
-equivalent, by convolution algebra, to a single larger-kernel convolution
-with a sparser weight pattern, which is the sense in which the block is
-``reparameterizable''. We note explicitly that \emph{our} implementation
+residual connection --- so a single MSD block already spans three
+receptive-field scales in parallel, rather than reaching a larger field
+only by stacking more layers. Each \textbf{Dilated Reparameterization
+Block (DRB)} (Figure~\ref{fig:drb}) is itself a sum of several
+same-size-output convolutions at different kernel sizes and dilation
+rates (e.g.\ DRB$_5$: a plain $5\times5$; DRB$_7$: a plain $7\times7$, a
+$5\times5$, and two dilated $3\times3$ branches at dilation 2 and 3) ---
+structurally equivalent, by convolution algebra (each branch is linear and
+zero-padded to the same output size, so their sum is the convolution
+whose kernel is the elementwise sum of the branches' kernels, suitably
+zero-padded), to a single larger-kernel convolution with a sparser weight
+pattern. This is the same structural-reparameterization principle
+RepVGG~\cite{ding2021repvgg} uses for plain $3\times3$ branches (there, to
+let a multi-branch network train like a multi-branch ResNet-style model
+but run, after fusion, with the inference cost of a single plain
+convolution); DRB applies the same algebra to branches of different
+\emph{dilation rates} rather than different depths, so the fused
+equivalent kernel is sparse (most taps zero) rather than merely
+larger. We note explicitly that \emph{our} implementation
 does \emph{not} perform this fusion at inference: all branches of every DRB
 remain active, summed, at both training and inference time (no
 \texttt{switch\_to\_deploy()}-style weight-fusion step is implemented in
@@ -443,8 +515,9 @@ not a cheaper fused equivalent.
 \textbf{IAFM} (Figure~\ref{fig:iafm}) replaces plain concatenation at every
 feature-pyramid fusion point in the head. Given two feature maps $x_0,
 x_1$ (aligned to a common channel count if needed), it concatenates them,
-applies a semantic-aggregation convolution and Squeeze-and-Excitation
-block, then derives a pair of adaptive channel-wise gates
+applies a semantic-aggregation convolution and a
+Squeeze-and-Excitation~\cite{hu2018se} block, then derives a pair of
+adaptive channel-wise gates
 ($\mathrm{avgpool}\rightarrow\mathrm{FC}\rightarrow\mathrm{ReLU}
 \rightarrow\mathrm{FC}\rightarrow\mathrm{sigmoid}$) that are applied
 \emph{across} the two branches (each branch gated by the other's weight,
@@ -519,7 +592,7 @@ step's output, then concatenated with the input and projected.}
 
 \subsubsection{Y11SCC: SPPCSPC with CBAM attention}
 \label{sec:method-scc}
-Y11SCC replaces SPPF at P5 with SPPFCSPC\_CBAM (Figure~\ref{fig:sppfcspc}),
+Y11SCC replaces SPPF at P5 with SPPFCSPC\_CBAM (Figure~\ref{fig:sppf}b),
 designed independently of CCP-YOLO to test a simpler hypothesis: that a
 cross-stage-partial split plus attention, without any recursive
 aggregation, is enough to help. Unlike Y11CCP and Y11GLCCP, Y11SCC leaves
@@ -535,68 +608,124 @@ pooling entirely, as in YOLOv7's SPPCSPC~\cite{wang2023yolov7}. The pooled
 branch is then re-weighted by CBAM~\cite{woo2018cbam} (channel attention
 via average- and max-pooled descriptors, followed by spatial attention)
 before the two branches are concatenated and projected to the output
-channel count. The rationale is that plain SPPF discards fine spatial
-detail through pooling before concatenation; the untouched shortcut branch
-preserves a copy of the input, and CBAM re-weights the pooled branch by
-learned relevance instead of taking it at face value. Since this block
-sits at P5 (stride 32, the coarsest resolution the network computes), it
-cannot recover detail already lost to downsampling earlier in the
-backbone --- any benefit must come from a richer, less lossy context that
-is fused back into P3/P4 through the feature pyramid, not from resolving
-small objects directly at P5 itself.
+channel count.
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.6\linewidth]{img/architectures/arch_sppf.pdf}
-\caption{Plain SPPF (reference): cascaded $5\times5$ max-pooling with no
+\begin{subfigure}[b]{0.46\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_sppf.pdf}
+\caption{Plain SPPF (reference)}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.46\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_sppfcspc_cbam.pdf}
+\caption{SPPFCSPC\_CBAM}
+\end{subfigure}
+\caption{Plain SPPF (left): cascaded $5\times5$ max-pooling with no
 cross-stage-partial shortcut and no attention -- the block being replaced
-in all five non-baseline architectures.}
+in all five non-baseline architectures. SPPFCSPC\_CBAM (right): the same
+cascaded max-pooling, but re-weighted by CBAM and fused with an unpooled
+cross-stage-partial shortcut branch that bypasses pooling entirely.}
 \label{fig:sppf}
 \end{figure}
 
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=0.5\linewidth]{img/architectures/arch_sppfcspc_cbam.pdf}
-\caption{SPPFCSPC\_CBAM: an SPPF-style pooled branch refined by CBAM,
-fused with an unpooled cross-stage-partial shortcut branch (right).}
-\label{fig:sppfcspc}
-\end{figure}
+\textbf{Theoretical rationale.} Two independent arguments motivate this
+design, each targeting a different failure mode of plain SPPF on small
+objects. First, an \emph{information-preservation} argument, following
+CSPNet's~\cite{wang2020cspnet} original motivation for the cross-stage
+split: max-pooling is a strictly lossy, non-invertible operation (for a
+$k\times k$ window it discards all but the maximum activation), and a
+small object's activation, being weak and spatially concentrated to begin
+with, is disproportionately likely to be the value pooling discards rather
+than keeps when it is not already the locally dominant response. Routing
+an untouched copy of the input around the pooling branch, as the
+cross-stage-partial split does, guarantees that this loss is never total:
+whatever CBAM and the pooled branch fail to preserve, the shortcut branch
+still carries forward at full resolution, to be weighed against the
+pooled branch's output only at the final concatenation rather than
+being discarded upstream of it. Second, a \emph{selective-reweighting}
+argument, following CBAM's~\cite{woo2018cbam} own stated rationale for
+sequential channel-then-spatial attention (``what'' to emphasize, then
+``where''): a small object's signal, once pooled, is mixed with a much
+larger volume of background and large-object activation in the same
+channels; CBAM's channel-attention stage can suppress channels dominated
+by background texture in favor of channels where object-relevant
+activations concentrate, and its spatial-attention stage can further
+localize attention within those channels, before this re-weighted (not
+merely re-aggregated) context reaches the shortcut branch at
+concatenation. Section~\ref{sec:related-context} further notes that
+C3k2\_MSD's own split/process/concat skeleton already follows the same
+cross-stage-partial principle throughout the backbone in Y11CCP and
+Y11GLCCP (Section~\ref{sec:method-ccp}); Y11SCC isolates whether this
+principle, applied \emph{only} at the P5 bottleneck together with
+attention, is sufficient on its own, without also changing the backbone.
+Since this block sits at P5 (stride 32, the coarsest resolution the
+network computes), neither argument implies it can recover detail already
+lost to downsampling earlier in the backbone --- any benefit must come
+from a richer, less lossy context that is fused back into P3/P4 through
+the feature pyramid, not from resolving small objects directly at P5
+itself. This is also why the comparison against Y11CCP and Y11GLCCP
+(which modify the backbone too) is informative: if Y11SCC's narrower
+intervention closes most of the gap to the full CCP-family architectures,
+the backbone-wide changes would be doing comparatively little; if it does
+not, the P5 bottleneck alone is not where most of the benefit originates.
 
 \subsubsection{Y11GLCCP: a single-pass dilated reformulation of PSWCA}
 \label{sec:method-glccp}
 Y11GLCCP shares C3k2\_MSD and IAFM with Y11CCP and differs only in the P5
-bottleneck module, GL\_PSWCA (Figure~\ref{fig:glpswca}). Rather than
-recursively reusing one set of weights at increasing dilation rates as
-PSWCA does, GL\_PSWCA makes a single pass: an input projection ($1\times1$,
-$C\rightarrow C/2$) feeds two parallel paths --- a
-Hardswish--Conv$_{1\times1}$--BatchNorm branch, and a $3\times3$
-convolution with a fixed dilation of 3 --- after which a further
-Hardswish--Conv$_{1\times1}$--BatchNorm branch is applied to each path's
-output. All four resulting tensors ($y_0$, $\hat{y}_0$, and the two
-dilated-path outputs) are concatenated and projected to the output channel
-count with a final $1\times1$ convolution. Both PSWCA and GL\_PSWCA sit at
-the same point in the network, immediately before the C2PSA attention
-block; the head's P5 detection branch fuses from this module's output
-\emph{before} C2PSA refines it, identically in both variants. The
-comparison this enables is direct: PSWCA enlarges the effective receptive
-field by reapplying the same weights at progressively larger dilation
-rates across three recursive steps; GL\_PSWCA enlarges it in a single step
-through one fixed dilation rate, with no recursion and no weight reuse
-across its two parallel paths. If PSWCA's benefit (where present) is
-specifically due to \emph{repeated, progressively-dilated weight reuse}
-rather than merely the resulting receptive field size, Y11GLCCP should
-underperform Y11CCP; if receptive field size is what matters, the two
-should be comparable despite Y11GLCCP's single pass costing less
-computation than PSWCA's three recursive applications. Section~\ref{sec:results}
-reports which is the case on each benchmark.
+bottleneck module, GL\_PSWCA (Figure~\ref{fig:glpswca}). After an input
+projection ($1\times1$, $C\rightarrow C/2$, output $y_0$), GL\_PSWCA forms
+a short branch and a longer chain from $y_0$, rather than PSWCA's
+recursive reapplication of one shared weight set: the short branch applies
+Hardswish--Conv$_{1\times1}$--BatchNorm directly to $y_0$, giving
+$\hat{y}_0$; the longer chain applies BatchNorm--ReLU--Conv$_{1\times1}$--BatchNorm
+to $y_0$, giving $y_1$, then a \emph{single} $3\times3$ convolution at a
+fixed dilation of 3 to $y_1$ (not to $y_0$), giving $y_2$, then a further
+Hardswish--Conv$_{1\times1}$--BatchNorm to $y_2$, giving $y_3$. All four
+tensors ($\hat{y}_0, y_1, y_2, y_3$) are concatenated and projected to the
+output channel count with a final $1\times1$ convolution. Both PSWCA and
+GL\_PSWCA sit at the same point in the network, immediately before the
+C2PSA attention block; the head's P5 detection branch fuses from this
+module's output \emph{before} C2PSA refines it, identically in both
+variants.
+
+\textbf{Theoretical rationale.} The comparison this enables is more
+specific than ``recursion vs.\ no recursion'': it is a comparison of two
+different receptive-field budgets, which a direct calculation makes
+concrete rather than asserted. In PSWCA, each $3\times3$ dilated
+convolution is applied to the \emph{previous step's output}, so receptive
+fields compose additively across the chain: with effective kernel spans of
+$2d+1$ for dilation $d$ (spans 3, 7, 11 for $d{=}1,3,5$), the cumulative
+receptive field at the concatenated tensors is $1\times1$ ($x$), $3\times3$
+($y_1$), $9\times9$ ($y_2$), and $19\times19$ ($y_3$) --- PSWCA
+concatenates four genuinely different spatial scales. In GL\_PSWCA, only
+one dilated convolution appears anywhere in the module (the $d{=}3$ step
+from $y_1$ to $y_2$, span 7), and every other operation is a $1\times1$
+convolution that does not enlarge the receptive field further; the
+concatenated tensors therefore span only two scales, $1\times1$
+($\hat{y}_0, y_1$) and $7\times7$ ($y_2, y_3$), with no path reaching
+PSWCA's $19\times19$ extent at all. If PSWCA's benefit, where present, came
+specifically from this additional scale diversity and extent, Y11GLCCP
+should measurably underperform Y11CCP; if a $7\times7$ context already
+captures most of the usable signal at this stage --- plausible given that
+the P5 feature map itself is only $20\times20$ at $640\times640$ input, so
+a $19\times19$ receptive field is already nearly global while a
+$7\times7$ one still leaves room for a genuinely \emph{local} contribution
+alongside the backbone's existing C2PSA attention --- the two should be
+comparable despite GL\_PSWCA's single pass costing less computation than
+PSWCA's three sequential applications. Section~\ref{sec:results} reports
+which is the case on each benchmark; Section~\ref{sec:discussion} returns
+to what each outcome would and would not establish.
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.78\linewidth]{img/architectures/arch_gl_pswca.pdf}
-\caption{GL\_PSWCA: a single pass with one fixed dilation rate ($d=3$) and
-no weight sharing across its two parallel paths -- contrast with PSWCA's
-three recursive, progressively-dilated applications of one shared weight
-set (Figure~\ref{fig:pswca}).}
+\caption{GL\_PSWCA: a short branch ($y_0\rightarrow\hat{y}_0$) and a
+longer chain ($y_0\rightarrow y_1\rightarrow y_2\rightarrow y_3$) with a
+single fixed-dilation ($d=3$) step between $y_1$ and $y_2$ -- contrast
+with PSWCA's three sequential, progressively-dilated applications of one
+shared weight set (Figure~\ref{fig:pswca}), which reach a $19\times19$
+cumulative receptive field against GL\_PSWCA's $7\times7$.}
 \label{fig:glpswca}
 \end{figure}
 
@@ -647,13 +776,14 @@ Y11GLCCP & 200/200 & 200/200 & 200/200 \\
 Reported metrics are from a dedicated re-validation pass on each dataset's
 held-out validation split (not the metrics logged during training), using
 batch size 1 (so FPS reflects true per-image latency, not one amortized
-over a batch), confidence threshold 0.001, IoU threshold 0.6, on
-\todo{confirm and state the exact evaluation hardware (GPU model) used to
-produce the Section~\ref{sec:results} timing numbers -- the prior CV4DC
-2026 study used an NVIDIA T4 on Colab Pro+, and this is stated here as a
-placeholder until confirmed for the present re-validation pass}, identically
-for every architecture, so that throughput (FPS) figures are directly
-comparable within this paper. \todo{once re-run locally, add parameter
+over a batch), confidence threshold 0.001, IoU threshold 0.6, on an NVIDIA
+T4 GPU on a Google Cloud Platform virtual machine (25\,GB system RAM),
+identically for every architecture, so that throughput (FPS) figures are
+directly comparable within this paper -- the same GPU model as our prior
+CV4DC 2026 study (there, on Colab Pro+ rather than a GCP VM directly),
+though the two papers' FPS figures should still be compared with some
+caution given the different host environment and software stack versions
+between them. \todo{once re-run locally, add parameter
 count, layer count, and GFLOPs per architecture (captured via
 \texttt{model.info()}) to Table~\ref{tab:dota640}--\ref{tab:mva640}}.
 
@@ -723,10 +853,11 @@ Y11GLCCP & \textbf{75.8} & \textbf{38.7} & \textbf{42.1} & \textbf{15.4} & 22.4 
 \end{tabular}
 \end{table}
 
-Across all three $640\times640$ tables, \textbf{Y11GLCCP} is the only
-architecture that improves mAP50 over YOLO11 on \emph{every} dataset
-(DOTA $-0.7$, VisDrone $+2.2$, MVA2023 $+1.0$ points) --- it is slightly
-behind on DOTA but ahead on the two UAV/bird benchmarks, and its MVA2023
+Across all three $640\times640$ tables, \textbf{Y11GLCCP} improves mAP50
+over YOLO11 on two of three datasets (DOTA $-0.7$, VisDrone $+2.2$,
+MVA2023 $+1.0$ points) --- it is slightly behind on DOTA but ahead on the
+two UAV/bird benchmarks, and is the only non-baseline architecture to show
+a gain on both VisDrone2019 and MVA2023 simultaneously. Its MVA2023
 result (mAP50 42.1, mAP50-95 15.4) is the best of all six architectures on
 that benchmark, in contrast to GL-YOLO11's own, previously published
 finding that the SPPF$\rightarrow$GL-CAB substitution gives only a marginal
@@ -736,14 +867,22 @@ own recursive PSWCA (Y11CCP, mAP50 39.9, \emph{below} YOLO11), both do not.
 \textbf{Y11CCP vs.\ Y11GLCCP} is the direct test of
 Section~\ref{sec:method-glccp}'s hypothesis: Y11GLCCP matches or exceeds
 Y11CCP's mAP50 on VisDrone (37.6 vs.\ 37.5) and MVA2023 (42.1 vs.\ 39.9),
-and is close on DOTA (65.2 vs.\ 66.2), while replacing PSWCA's three-fold
-recursive application with a single dilated pass --- consistent with the
-enlarged receptive field, rather than the repetition itself, being what
-PSWCA-style aggregation needs. \textbf{Y11SCC}, the simpler CSP-pooling-plus-
-CBAM design with no recursive aggregation at all, is competitive but not
-ahead of Y11GLCCP on any dataset (best result: MVA2023 precision 75.0,
-still below Y11GLCCP's 75.8), suggesting attention alone, without an
-enlarged receptive field, is not sufficient. All four CCP-family
+and is close on DOTA (65.2 vs.\ 66.2), despite a $7\times7$ receptive field
+at its P5 bottleneck against PSWCA's $19\times19$
+(Section~\ref{sec:method-glccp}) and roughly a third of PSWCA's compute at
+that module. This is evidence \emph{against} PSWCA's extra receptive-field
+extent and multi-scale depth (its $9\times9$ and $19\times19$ taps) being
+necessary for the accuracy this family achieves: a single $7\times7$-scale
+contribution captures essentially the same benefit, which argues for
+diminishing returns to further recursive widening at this
+already-coarse ($20\times20$ feature map) stage rather than for ``bigger
+receptive field, better result'' in general. \textbf{Y11SCC}, the simpler
+CSP-pooling-plus-CBAM design with no enlarged receptive field at all (CBAM
+re-weights, but does not widen, the context it is given), is competitive
+but not ahead of Y11GLCCP on any dataset (best result: MVA2023 precision
+75.0, still below Y11GLCCP's 75.8), suggesting that \emph{some} widening
+beyond CBAM's unchanged receptive field is still needed --- just not as
+much of it as PSWCA provides. All four CCP-family
 architectures (Y11CCP, Y11GLCCP, and, to a lesser extent via C3k2\_MSD
 applied at every backbone stage, Y11SCC which does not use C3k2\_MSD) pay a
 substantial throughput cost: Y11CCP and Y11GLCCP run at 22--25 FPS versus
@@ -783,6 +922,37 @@ across all three metrics, not precision alone.
 \caption{Precision/recall/F1 (re-validated, held-out val split), all six
 architectures, $640\times640$, across the three datasets.}
 \label{fig:prf1640}
+\end{figure}
+
+Figure~\ref{fig:metrics640} shows the training-time precision, recall,
+mAP50 and mAP50-95 curves over the full 200-epoch schedule, confirming
+directly (rather than only via the completed-epoch count in
+Table~\ref{tab:budget640}) that every architecture reaches a stable
+plateau well before epoch 200 on all three datasets, rather than still
+improving when training stopped -- a prerequisite for reading the final-epoch
+numbers in Tables~\ref{tab:dota640}--\ref{tab:mva640} as converged results
+rather than a snapshot of an unfinished run.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{resultat640/metrics_DT.png}
+\caption{DOTA v1.5}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{resultat640/metrics_VD.png}
+\caption{VisDrone2019}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{resultat640/metrics_MVA.png}
+\caption{MVA2023/SOD4SB}
+\end{subfigure}
+\caption{Training-time precision, recall, mAP50 and mAP50-95 over the full
+200-epoch schedule, all six architectures, $640\times640$, across the
+three datasets.}
+\label{fig:metrics640}
 \end{figure}
 
 \subsection{Accuracy/efficiency trade-off}
@@ -826,25 +996,34 @@ all six architectures, $640\times640$, across the three datasets.}
 Three findings stand out as the most load-bearing conclusions of this
 study. First, \textbf{the benefit of every
 architectural substitution tested here is dataset-dependent}, not uniform:
-Y11GLCCP's and Y11CCP's advantage is clear on VisDrone2019 but not on
-MVA2023 or DOTA v1.5; Y11GL's advantage on DOTA v1.5 appears only once
-trained to completion (confirming our prior study's own caveat that the
-earlier, incomplete DOTA result could not support a conclusion); and no
-single architecture is best on all three benchmarks. This argues against
-generalizing a single-benchmark validation (as both GL-CAB's and
-CCP-YOLO's original papers necessarily provide) to aerial or UAV
-small-object detection as a whole. Second, \textbf{receptive field size,
-not recursive weight reuse, appears to be the operative mechanism behind
-PSWCA-style context aggregation}: Y11GLCCP's single dilated pass matches
-or exceeds Y11CCP's three-fold recursive aggregation on every dataset at
-$640\times640$, while being computationally cheaper per forward pass.
-Third, \textbf{CBAM-style
-attention without an enlarged receptive field (Y11SCC) is consistently the
-weakest of the three non-baseline, non-GL-YOLO11 architectures}, which
-suggests that, within this family of P5-bottleneck substitutions for
-aerial/UAV small-object detection, what matters is widening context before
-the detection head sees it, not re-weighting the context that is already
-there.
+Y11GLCCP's and Y11CCP's advantage is clear on VisDrone2019 and (for
+Y11GLCCP) MVA2023, but not on DOTA v1.5, where every CCP-family
+architecture trails Y11GL; Y11GL's own advantage is concentrated on DOTA
+v1.5 and appears only once trained to completion (confirming our prior
+study's own caveat that the earlier, incomplete DOTA result could not
+support a conclusion); and no single architecture is best on all three
+benchmarks. This argues against generalizing a single-benchmark validation
+(as both GL-CAB's and CCP-YOLO's original papers necessarily provide) to
+aerial or UAV small-object detection as a whole. Second, \textbf{a modest,
+single-pass receptive field at the P5 bottleneck captures most of
+PSWCA-style aggregation's benefit, with diminishing returns to further
+recursive widening}: Y11GLCCP's single dilated pass (a $7\times7$ effective
+receptive field, Section~\ref{sec:method-glccp}) matches or exceeds
+Y11CCP's three-fold recursive aggregation (up to $19\times19$) on every
+dataset at $640\times640$, at roughly a third of PSWCA's compute at that
+module --- evidence that the additional scale depth PSWCA's recursion
+reaches is not, on these three benchmarks, earning its cost, rather than
+evidence that receptive field size is unimportant \emph{per se} (Y11SCC,
+with no enlarged receptive field at all, is weaker still). Third,
+\textbf{CBAM-style attention without an enlarged receptive field (Y11SCC)
+is consistently the weakest of the three non-baseline, non-GL-YOLO11
+architectures}, which suggests that, within this family of P5-bottleneck
+substitutions for aerial/UAV small-object detection, \emph{some} widening
+of the receptive field before the detection head sees it is necessary, and
+re-weighting the context that is already there (CBAM, without widening
+it) is not on its own a substitute for that widening --- though, per the
+second finding above, the \emph{amount} of widening needed appears to
+saturate well short of PSWCA's full $19\times19$ extent.
 
 These findings should be read alongside what they do not show. We did not
 isolate which of C3k2\_MSD, IAFM, or PSWCA/GL\_PSWCA individually drives
@@ -882,11 +1061,16 @@ that benchmark, but smaller differences --- e.g.\ Y11CCP vs.\ Y11GLCCP's
 0.1-point mAP50 gap on VisDrone2019, or any of the sub-1-point differences
 on MVA2023 and DOTA v1.5 --- should not be read as reliably ordered.
 
-\textbf{Evaluation hardware.} \todo{State and confirm the exact GPU/device
-used for the Section~\ref{sec:results} re-validation pass. If it differs
-from the NVIDIA T4 used in the prior CV4DC 2026 study, note explicitly that
-FPS figures are comparable \emph{within} this paper's tables but not
-directly comparable to the FPS figures reported in~\cite{tossou2026glyolo11}.}
+\textbf{Evaluation hardware.} All Section~\ref{sec:results} re-validation
+runs use an NVIDIA T4 GPU on a Google Cloud Platform virtual machine
+(25\,GB system RAM) -- the same GPU model as our prior CV4DC 2026 study,
+but a different host environment (a GCP VM rather than Colab Pro+) and
+software stack. FPS figures are directly comparable \emph{within} this
+paper's tables (same hardware, same run, for all six architectures) but
+should be compared to the FPS figures reported
+in~\cite{tossou2026glyolo11} only with caution, since driver, CUDA, and
+background-load differences between the two host environments are not
+controlled for.
 
 \textbf{Wise-Inner-MPDIoU not evaluated.} CCP-YOLO's fourth component, a
 combined Wise-IoU/Inner-IoU/MPDIoU regression loss, is implemented in our
@@ -918,16 +1102,22 @@ meaningfully to VisDrone2019's dense multi-class UAV scenes (Y11CCP: mAP50
 $+2.1$, mAP50-95 $+1.4$ points over YOLO11 at $640\times640$) at a
 substantial ($\sim 3\times$) throughput cost, and that our proposed
 single-pass, dilated reformulation of PSWCA (Y11GLCCP) matches or exceeds
-the original recursive formulation's accuracy on every dataset tested,
-supporting receptive field size, not repeated weight reuse, as the
-operative mechanism. Y11GLCCP is additionally the only one of the six
-architectures to improve mAP50 over YOLO11 on all three benchmarks at
-$640\times640$, including MVA2023's extremely small, single-class targets,
-where neither GL-CAB alone nor CCP-YOLO's own recursive PSWCA (Y11CCP) do.
-No architecture in this study is uniformly best: which of the six to
-deploy depends on the target domain's object density and scale regime and
-the available compute budget, which is itself the central, dataset-dependent
-finding this systematic comparison was designed to surface.
+the original recursive formulation's accuracy on VisDrone2019 and MVA2023
+(trailing it only slightly on DOTA v1.5, by 1.0 mAP50 point), despite a
+$7\times7$ effective receptive field at its P5 bottleneck against PSWCA's
+$19\times19$ and roughly a third of its compute there --- evidence that
+PSWCA's additional recursive depth is not, on these benchmarks, earning
+its cost, rather than evidence that a larger receptive field is
+unimportant in general (Section~\ref{sec:discussion}). Y11GLCCP is
+additionally the only non-baseline architecture to improve mAP50 over
+YOLO11 on two of the three benchmarks simultaneously (VisDrone2019 and
+MVA2023) at $640\times640$, including MVA2023's extremely small,
+single-class targets, where neither GL-CAB alone nor CCP-YOLO's own
+recursive PSWCA (Y11CCP) do. No architecture in this study is uniformly
+best: which of the six to deploy depends on the target domain's object
+density and scale regime and the available compute budget, which is
+itself the central, dataset-dependent finding this systematic comparison
+was designed to surface.
 
 \textbf{Future work.} Completing the full $1280\times1280$ sweep
 (Section~\ref{sec:limitations}) to test whether the $640\times640$ ranking
@@ -978,11 +1168,10 @@ YOLOv11n algorithm for steel surface defect detection,'' \emph{Sensors},
 vol.~26, no.~15, p.~4920, 2026, doi: 10.3390/s26154920.
 
 \bibitem{bao2023ddcls}
-\todo{confirm exact author names/title -- cited in our own code and slides
-as ``Bao and Huang,'' DDCLS 2023}, ``Global--Local Combined Attention
-Block for lightweight object detection,'' in \emph{Proc.\ IEEE 8th Int.\
-Conf.\ Data Driven Control and Learning Systems (DDCLS)}, 2023, doi:
-10.1109/DDCLS58216.2023.10165957.
+B.~Liu and J.~Huang, ``Global-local attention mechanism based small
+object detection,'' in \emph{Proc.\ 2023 IEEE 12th Data Driven Control and
+Learning Systems Conf.\ (DDCLS)}, Xiangtan, China, 2023, pp.~1439--1443,
+doi: 10.1109/DDCLS58216.2023.10165957.
 
 \bibitem{tian2025yolov12}
 Y.~Tian, Q.~Ye, and D.~Doermann, ``YOLOv12: Attention-centric real-time
@@ -998,12 +1187,14 @@ Pattern Recognit.\ (CVPR)}, 2018.
 J.~Ding, N.~Xue, G.-S.~Xia, X.~Bai, W.~Yang, M.~Y.~Yang, S.~Belongie,
 J.~Luo, M.~Datcu, M.~Pelillo, and L.~Zhang, ``Object detection in aerial
 images: A large-scale benchmark and challenges,'' \emph{IEEE Trans.\
-Pattern Anal.\ Mach.\ Intell.}, vol.~44, no.~11, pp.~7778--7796, 2021.
+Pattern Anal.\ Mach.\ Intell.}, vol.~44, no.~11, pp.~7778--7796, 2022,
+doi: 10.1109/TPAMI.2021.3117983.
 
 \bibitem{zhu2021visdrone}
 P.~Zhu, L.~Wen, D.~Du, X.~Bian, H.~Fan, Q.~Hu, and H.~Ling, ``Detection and
 tracking meet drones challenge,'' \emph{IEEE Trans.\ Pattern Anal.\ Mach.\
-Intell.}, vol.~44, no.~11, pp.~7380--7399, 2021.
+Intell.}, vol.~44, no.~11, pp.~7380--7399, 2022, doi:
+10.1109/TPAMI.2021.3119563.
 
 \bibitem{kondo2023mva}
 Y.~Kondo, N.~Ukita, and T.~Yamaguchi, ``MVA2023 small object detection
@@ -1036,6 +1227,28 @@ T.-Y.~Lin, M.~Maire, S.~Belongie, J.~Hays, P.~Perona, D.~Ramanan,
 P.~Doll\'{a}r, and C.~L.~Zitnick, ``Microsoft COCO: Common objects in
 context,'' in \emph{Proc.\ Eur.\ Conf.\ Comput.\ Vis.\ (ECCV)}, 2014,
 pp.~740--755.
+
+\bibitem{wang2020cspnet}
+C.-Y.~Wang, H.-Y.~M.~Liao, Y.-H.~Wu, P.-Y.~Chen, J.-W.~Hsieh, and I-H.~Yeh,
+``CSPNet: A new backbone that can enhance learning capability of CNN,'' in
+\emph{Proc.\ IEEE/CVF Conf.\ Comput.\ Vis.\ Pattern Recognit.\ Workshops
+(CVPRW)}, 2020, doi: 10.1109/CVPRW50498.2020.00203.
+
+\bibitem{ding2021repvgg}
+X.~Ding, X.~Zhang, N.~Ma, J.~Han, G.~Ding, and J.~Sun, ``RepVGG: Making
+VGG-style ConvNets great again,'' in \emph{Proc.\ IEEE/CVF Conf.\ Comput.\
+Vis.\ Pattern Recognit.\ (CVPR)}, 2021, pp.~13733--13742.
+
+\bibitem{hu2018se}
+J.~Hu, L.~Shen, and G.~Sun, ``Squeeze-and-excitation networks,'' in
+\emph{Proc.\ IEEE Conf.\ Comput.\ Vis.\ Pattern Recognit.\ (CVPR)}, 2018,
+pp.~7132--7141.
+
+\bibitem{wang2023rsreview}
+X.~Wang, A.~Wang, J.~Yi, Y.~Song, and A.~Chehri, ``Small object detection
+based on deep learning for remote sensing: A comprehensive review,''
+\emph{Remote Sensing}, vol.~15, no.~13, p.~3265, 2023, doi:
+10.3390/rs15133265.
 
 \end{thebibliography}
 
