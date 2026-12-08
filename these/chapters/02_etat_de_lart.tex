@@ -1,0 +1,335 @@
+Ce chapitre situe les trois contributions de la thèse par rapport à la
+littérature existante, en suivant le même fil conducteur que
+l'introduction générale : des méthodes de lutte contre les oiseaux
+ravageurs (section~\ref{sec:art-oiseaux}) à l'évolution des architectures
+de détection d'objets (section~\ref{sec:art-detecteurs}), puis aux
+mécanismes d'agrégation de contexte spécifiquement mobilisés pour la
+détection de petits objets (section~\ref{sec:art-petits-objets}) et aux
+bancs d'essai aériens et UAV sur lesquels ces mécanismes sont évalués dans
+cette thèse (section~\ref{sec:art-bancs}). La section~\ref{sec:art-synthese}
+synthétise les manques identifiés dans cette littérature et positionne
+explicitement les trois contributions par rapport à eux.
+
+\section{Lutte contre les oiseaux ravageurs : des méthodes traditionnelles à la vision par ordinateur}
+\label{sec:art-oiseaux}
+
+\subsection{Méthodes traditionnelles et leurs limites}
+
+La lutte contre les oiseaux ravageurs repose historiquement sur des
+techniques de dissuasion directe : épouvantails et barrières physiques,
+modification de l'habitat, répulsifs chimiques, ou dispositifs
+bio-acoustiques et visuels (cris de détresse enregistrés, lasers).
+Ces approches peuvent apporter un succès partiel dans des contextes
+spécifiques, mais leur efficacité se dégrade avec le temps si les
+dispositifs ne sont pas relocalisés régulièrement, et elles posent des
+problèmes de précision, de durabilité et d'impact environnemental sur le
+long terme~\cite{augustina2023review,bishop2003auditory,clarke2004deterrent}.
+Le suivi des populations d'oiseaux s'appuie quant à lui classiquement sur
+la méthode des points d'écoute (\emph{point count}), qui consiste à
+observer et recenser les oiseaux dans un rayon et un temps
+donnés~\cite{ralph1995pointcounts,bibby2000birdcensus}. Cette méthode
+permet une observation directe du comportement, mais souffre d'erreurs
+d'estimation de distance et de position, d'un biais selon les espèces, et
+d'une sensibilité à l'heure, la saison, et la présence humaine elle-même,
+qui peut altérer le comportement observé. Des alternatives automatisées
+comme l'enregistrement sonore autonome (\emph{autonomous recording
+units}) réduisent le besoin de présence humaine et permettent un
+échantillonnage continu et non biaisé dans le
+temps~\cite{shonfield2017aru}, mais restent limitées aux espèces
+vocalement actives, les oiseaux silencieux ne pouvant être détectés que
+visuellement, avec des taux de vocalisation eux-mêmes variables selon
+l'espèce, la saison et le moment de la journée.
+
+Ce constat -- une méthode manuelle fiable mais coûteuse en présence
+humaine, et des méthodes automatisées acoustiques limitées aux espèces
+vocalement actives -- motive le recours à la détection visuelle
+automatique, seule approche capable de couvrir aussi bien les espèces
+silencieuses que vocales, et de fonctionner en continu sans présence
+humaine sur le terrain.
+
+\subsection{Détection d'oiseaux et d'organismes nuisibles par apprentissage profond}
+\label{sec:art-oiseaux-dl}
+
+L'apprentissage profond a été appliqué à plusieurs variantes du problème
+de détection d'organismes nuisibles en agriculture. Nanni et
+al.~\cite{nanni2020insectpest} combinent des méthodes de saillance
+visuelle, qui imitent les mécanismes d'attention humaine en mettant en
+évidence les régions les plus informatives d'une image, à des réseaux de
+neurones convolutifs pour catégoriser des insectes nuisibles, avec une
+précision de 92,43\,\% sur un petit jeu de données. Bhusal et
+al.~\cite{bhusal2019vineyard} combinent une technique de
+super-résolution, qui améliore la qualité des images d'entrée, à un
+réseau convolutif de classification pour identifier des oiseaux dans des
+vignobles. Liao et Tian~\cite{liao2021yolov5birds} entraînent YOLOv5,
+construit sur l'architecture CSPDarkNet, pour la détection d'espèces
+d'oiseaux, avec une précision de 95,36\,\% et un mAP de 91,28\,\%. Plus
+proche encore du contexte de cette thèse, Diakhaby et
+al.~\cite{diakhaby2022pestbirds} -- un travail antérieur mené dans le
+même groupe de recherche -- utilisent un modèle YOLOv4 pré-entraîné par
+transfert d'apprentissage pour détecter des oiseaux ravageurs dans des
+champs de riz, rapportant un mAP de 96\,\% sur un jeu de données réel
+d'oiseaux. Ce travail constitue un antécédent direct de la présente
+thèse : il établit la viabilité d'un détecteur de la famille YOLO pour ce
+problème précis, mais sur un jeu de données dont la résolution et la
+distance de prise de vue ne sont pas spécifiquement pensées pour isoler
+l'effet de la taille apparente de la cible -- une question que la
+contribution C1 de cette thèse (chapitre~\ref{chap:papier1}) pose
+explicitement, en comparant un détecteur générique (YOLOv8) à un
+détecteur spécialisé pour les petits objets (C3Det) sur des
+configurations de résolution contrôlées.
+
+Au-delà de la détection d'oiseaux en tant que telle, la gestion des
+populations d'oiseaux ravageurs a également fait l'objet d'une
+modélisation mathématique : modèles de croissance logistique pour la
+dynamique de population, théorie du contrôle optimal pour arbitrer entre
+coût de la dissuasion et dégâts évités, théorie des jeux pour anticiper
+l'adaptation comportementale des oiseaux aux dispositifs de dissuasion,
+et modèles stochastiques (chaînes de Markov) pour représenter
+l'incertitude des déplacements migratoires. Ces approches, complémentaires
+à la détection, ne sont pas mobilisées directement dans cette thèse, qui
+se concentre sur le verrou de la détection elle-même -- condition
+préalable à l'application de n'importe laquelle de ces stratégies de
+gestion.
+
+\section{Évolution des architectures de détection d'objets}
+\label{sec:art-detecteurs}
+
+\subsection{Détecteurs à deux étages et détecteurs en un seul passage}
+
+La détection d'objets par apprentissage profond s'est historiquement
+structurée autour de deux familles d'architectures. Les détecteurs à
+deux étages, dont Faster R-CNN~\cite{ren2017fasterrcnn} est le
+représentant le plus influent, génèrent d'abord un ensemble de régions
+candidates via un réseau de proposition de régions (\emph{Region
+Proposal Network}, RPN) à partir d'ancres prédéfinies, puis classifient
+et affinent chacune de ces régions dans un second réseau. Ce
+partage des caractéristiques convolutives entre les deux étages réduit la
+redondance par rapport aux approches antérieures à base de recherche
+sélective, et offre une précision élevée, mais au prix d'un coût de
+calcul plus important qui limite l'usage en temps réel. Les détecteurs en
+un seul passage (\emph{one-stage}), à l'inverse, prédisent directement les
+boîtes englobantes et les classes en un seul passage du réseau, sans
+étape intermédiaire de proposition de régions. SSD~\cite{liu2016ssd}
+associe des prédictions à plusieurs échelles de carte de caractéristiques
+à un ensemble de boîtes par défaut de tailles et ratios variés.
+RetinaNet~\cite{lin2017focalloss} introduit la perte focale
+(\emph{focal loss}), qui corrige le déséquilibre extrême entre exemples
+faciles et difficiles inhérent aux détecteurs denses à un seul passage, et
+atteint ainsi une précision comparable aux détecteurs à deux étages tout
+en conservant la vitesse des détecteurs à un seul passage. YOLO (\emph{You
+Only Look Once})~\cite{redmon2016yolo} formule la détection comme un
+problème de régression unique sur l'ensemble de l'image, ce qui en fait,
+depuis sa première version, l'architecture de référence pour la
+détection en temps réel.
+
+\subsection{L'évolution de la famille YOLO}
+\label{sec:art-yolo-evolution}
+
+La famille YOLO a connu une évolution rapide. YOLOv4~\cite{bochkovskiy2020yolov4}
+introduit un ensemble de techniques d'entraînement et d'architecture
+(CSPDarknet53, agrégation de chemins) visant à maximiser la précision
+sans sacrifier la vitesse d'inférence sur un matériel grand public.
+YOLOv5, développé par Ultralytics, ne fait l'objet d'aucune publication
+scientifique formelle mais est documenté et maintenu publiquement
+sur GitHub~\cite{jocher2023ultralytics} ; il popularise une implémentation
+en PyTorch facilement déployable. YOLOv7~\cite{wang2023yolov7} introduit
+notamment le bloc SPPCSPC, qui combine le principe de regroupement spatial
+pyramidal (SPP) à une connexion partielle inter-étapes (CSP) -- un bloc
+directement réutilisé dans la contribution Y11SCC de cette thèse
+(chapitre~\ref{chap:papier3}). YOLO11 (Ultralytics) et
+YOLO12~\cite{tian2025yolov12} constituent les deux versions les plus
+récentes de la famille utilisées comme référence dans cette thèse ; YOLO12
+remplace notamment les blocs convolutifs du squelette par une conception
+centrée sur l'attention (R-ELAN, attention par zones), à budget de
+paramètres comparable. En dehors de la famille YOLO,
+EfficientDet~\cite{tan2020efficientdet} illustre une autre voie
+d'optimisation du compromis précision/coût, par une mise à l'échelle
+conjointe de la résolution, de la profondeur et de la largeur du réseau
+combinée à un réseau de fusion de caractéristiques bidirectionnel
+(BiFPN) ; cette thèse n'évalue cependant pas cette famille
+d'architectures, se concentrant sur les variantes dérivées de YOLO11, qui
+restent la référence dominante pour le déploiement temps réel en
+imagerie aérienne et UAV.
+
+\subsection{Détecteurs spécialisés pour les petits objets}
+
+Au-delà des architectures génériques ci-dessus, certains travaux ciblent
+spécifiquement la détection de petits objets. C3Det~\cite{lee2022c3det}
+est un cadre d'annotation interactive optimisé pour la détection
+multi-classe d'objets minuscules (\emph{tiny objects}) : il transforme les
+clics de l'utilisateur en cartes de chaleur et propage leur influence à
+travers l'image entière via un module de corrélation collée par classe
+(\emph{Class-wise Collated Correlation}), réduisant significativement le
+temps d'annotation. Ce n'est pas un détecteur temps réel au sens de YOLO,
+mais sa spécialisation pour les objets minuscules en fait un point de
+comparaison pertinent, mobilisé directement dans la
+contribution~C1 (chapitre~\ref{chap:papier1}) : sa supériorité sur des
+images d'oiseaux à basse résolution face à des détecteurs génériques
+(YOLOv8, Faster R-CNN) est précisément l'observation empirique qui a
+réorienté cette thèse vers la détection de petits objets en tant que
+problème central.
+
+\section{Détection de petits objets : agrégation de contexte et mécanismes d'attention}
+\label{sec:art-petits-objets}
+
+La détection de petits objets reste, de l'aveu des synthèses récentes du
+domaine, l'un des sous-problèmes les moins résolus de la détection
+d'objets en général, du fait de la combinaison d'un faible nombre de
+pixels par instance, d'une perte d'information cumulative au fil des
+réductions de résolution successives, et d'une forte variance d'échelle
+intra-classe~\cite{wang2023rsreview}. La convention établie par le jeu de
+données COCO définit un objet comme « petit » lorsque son plus grand côté
+mesure moins de 32 pixels~\cite{lin2014coco} -- seuil utilisé tout au
+long de cette thèse pour quantifier objectivement la difficulté relative
+des bancs d'essai considérés (section~\ref{sec:art-bancs}). Cette
+difficulté a motivé plusieurs lignées de mécanismes visant à enrichir le
+contexte disponible pour la tête de détection avant que l'information
+relative aux petits objets ne soit davantage dégradée.
+
+\textbf{Regroupement spatial pyramidal.} SPP (\emph{Spatial Pyramid
+Pooling})~\cite{he2015spp} agrège le contexte à plusieurs échelles par des
+opérations de maximum local en cascade ; sa reformulation plus rapide,
+SPPF, est le bloc standard au goulot d'étranglement (P5) de YOLO11, et
+c'est précisément ce bloc que remplacent les trois contributions
+architecturales de cette thèse (GL-CAB au chapitre~\ref{chap:papier2},
+SPPFCSPC\_CBAM et GL\_PSWCA au chapitre~\ref{chap:papier3}).
+
+\textbf{Connexion partielle inter-étapes.} CSPNet~\cite{wang2020cspnet}
+introduit le principe consistant à scinder l'entrée d'une étape en deux,
+une moitié traversant la transformation tandis que l'autre la contourne
+pour être fusionnée plus tard, spécifiquement afin de réduire la
+duplication de l'information de gradient entre étapes tout en préservant
+la richesse du flux de gradient qu'un traitement intégral de l'entrée
+aurait autrement coûtée. YOLOv7 applique ce même principe autour d'un
+bloc d'agrégation de contexte dans SPPCSPC~\cite{wang2023yolov7}, de sorte
+qu'une partie des canaux contourne entièrement le regroupement spatial
+(et sa perte d'information inhérente) plutôt que d'être simplement moins
+agressivement regroupée -- le principe précis que la contribution Y11SCC
+(chapitre~\ref{chap:papier3}) isole et évalue au goulot d'étranglement de
+YOLO11.
+
+\textbf{Mécanismes d'attention.} Squeeze-and-Excitation~\cite{hu2018se}
+réévalue l'importance relative des canaux d'une carte de caractéristiques
+par une opération de compression globale (moyenne spatiale) suivie d'une
+excitation recalculant un poids par canal. CBAM (\emph{Convolutional
+Block Attention Module})~\cite{woo2018cbam} étend ce principe en
+enchaînant une attention par canal (reprenant Squeeze-and-Excitation) puis
+une attention spatiale, selon la logique « quoi » puis « où » : la
+première étape identifie les canaux les plus pertinents, la seconde
+localise, au sein de ces canaux, les régions spatiales les plus
+pertinentes. Ce module est directement mobilisé dans la contribution
+Y11SCC (chapitre~\ref{chap:papier3}).
+
+\textbf{Convolutions dilatées.} Yu et Koltun~\cite{yu2016dilated}
+introduisent les convolutions dilatées comme moyen direct d'élargir le
+champ réceptif d'un noyau de convolution sans recourir ni au regroupement
+spatial ni à l'empilement de couches supplémentaires, en insérant des
+« trous » régulièrement espacés dans le noyau -- une composition qui, à
+travers plusieurs couches aux taux de dilatation choisis pour éviter les
+artefacts de quadrillage (\emph{gridding}), peut croître de façon
+exponentielle plutôt qu'additive. Ce mécanisme est au cœur de PSWCA (CCP-YOLO)
+et de GL\_PSWCA, le mécanisme proposé dans la contribution Y11GLCCP de
+cette thèse (chapitre~\ref{chap:papier3}).
+
+\textbf{Reparamétrisation structurelle.} RepVGG~\cite{ding2021repvgg}
+entraîne plusieurs branches convolutives parallèles (typiquement à
+différentes tailles de noyau) qui sont, par linéarité de la convolution,
+algébriquement équivalentes à une unique convolution plus large à motif
+de poids structurellement épars. Ce principe sous-tend les blocs de
+reparamétrisation dilatée (\emph{Dilated Reparameterization Blocks})
+utilisés par C3k2\_MSD dans CCP-YOLO (section suivante), où il est
+appliqué à des branches de taux de dilatation différents plutôt que de
+profondeurs différentes.
+
+\textbf{GL-CAB.} Liu et Huang~\cite{bao2023ddcls} proposent le
+\emph{Global--Local Combined Attention Block}, qui combine une branche
+globale (un descripteur par canal obtenu par moyenne spatiale globale) à
+une branche locale (convolutions $1\times1$ préservant la résolution)
+par une fusion à porte sigmoïde, évitant ainsi la perte d'information
+inhérente au regroupement spatial classique. Ce module, initialement
+proposé pour un domaine d'application différent, est à l'origine de la
+contribution C2 de cette thèse (chapitre~\ref{chap:papier2}, GL-YOLO11),
+qui le substitue au bloc SPPF de YOLO11.
+
+\textbf{CCP-YOLO.} Xiao et al.~\cite{xiao2026ccpyolo} proposent trois
+modifications architecturales de YOLOv11n pour la détection de défauts de
+surface sur l'acier : C3k2\_MSD, qui remplace C3k2 dans tout le squelette
+par un module à trois branches parallèles de reparamétrisation dilatée ;
+IAFM, qui remplace la concaténation simple aux points de fusion de la
+pyramide de caractéristiques par une fusion interactive apprise ; et
+PSWCA, qui réutilise un unique jeu de poids convolutifs de façon
+récursive, trois fois, à un taux de dilatation progressivement croissant
+à chaque étape. Ces trois composants sont réimplémentés et évalués hors
+de leur domaine d'origine (inspection industrielle au sol) dans la
+contribution C3 de cette thèse (chapitre~\ref{chap:papier3}), qui
+introduit également GL\_PSWCA comme reformulation à passage unique de
+PSWCA, directement inspirée du principe de séparation global/local de
+GL-CAB mais appliquée à l'intérieur du rôle structurel de PSWCA plutôt
+que comme substitution directe de ce dernier.
+
+\section{Bancs d'essai aériens et UAV pour la détection de petits objets}
+\label{sec:art-bancs}
+
+Trois bancs d'essai structurent l'évaluation empirique de cette thèse,
+choisis précisément parce qu'ils occupent des régimes de densité et
+d'échelle distincts plutôt que de constituer des variantes redondantes
+d'un même problème. DOTA v1.5~\cite{xia2018dota,ding2021dota} est un jeu
+de données d'imagerie aérienne à grande échelle, construit à partir
+d'images Google Earth et de satellites, comportant des objets orientés
+densément répartis sur 16 classes -- un régime où la petitesse apparente
+des objets est concentrée dans une classe dominante (véhicules légers) au
+sein d'une longue traîne de structures de grande taille.
+VisDrone2019~\cite{zhu2021visdrone} est un banc d'essai UAV multi-classe
+de scènes urbaines de trafic et de piétons, denses, où la petitesse
+apparente varie fortement d'une classe à l'autre au sein d'une même
+scène. MVA2023/SOD4SB~\cite{kondo2023mva} est un banc d'essai
+mono-classe (oiseaux), construit spécifiquement pour la détection
+d'objets extrêmement petits à partir d'images captées par drone -- le
+régime le plus proche du cas d'usage applicatif ayant motivé cette thèse
+(chapitre~\ref{chap:intro}), et le seul des trois bancs d'essai composé
+exclusivement d'oiseaux. Utiliser ces trois bancs d'essai conjointement,
+plutôt qu'un seul, permet de distinguer un gain architectural spécifique à
+un régime de densité et d'échelle particulier d'un gain plus généralement
+transférable -- une distinction qui structure directement les résultats
+du chapitre~\ref{chap:papier3}.
+
+\section{Synthèse et positionnement de la thèse}
+\label{sec:art-synthese}
+
+Trois manques se dégagent de cette revue de la littérature, et chacun
+correspond directement à l'une des contributions de cette thèse.
+
+Premièrement, les travaux de détection d'oiseaux ravageurs par
+apprentissage profond
+(section~\ref{sec:art-oiseaux-dl})~\cite{diakhaby2022pestbirds,bhusal2019vineyard,liao2021yolov5birds,nanni2020insectpest}
+évaluent généralement un modèle unique sur un jeu de données qui ne
+contrôle pas explicitement la taille apparente de la cible comme variable
+indépendante. La contribution C1 (chapitre~\ref{chap:papier1}) comble ce
+manque en comparant systématiquement un détecteur générique à un
+détecteur spécialisé pour les petits objets sur des configurations de
+résolution construites spécifiquement à cette fin.
+
+Deuxièmement, les mécanismes d'agrégation de contexte recensés en
+section~\ref{sec:art-petits-objets} -- en particulier
+GL-CAB~\cite{bao2023ddcls} et les composants de
+CCP-YOLO~\cite{xiao2026ccpyolo} -- sont chacun validés par leurs auteurs
+d'origine sur un unique domaine d'application, respectivement non précisé
+dans le domaine de l'imagerie aérienne/UAV pour le premier et
+l'inspection industrielle au sol pour le second. Aucun des deux n'a été
+évalué sur un banc d'essai aérien ou UAV avant les contributions C2 et C3
+de cette thèse. La contribution C2 (chapitre~\ref{chap:papier2}) effectue
+ce premier transfert pour GL-CAB, avec un résultat encore incomplet sur
+DOTA v1.5 qui motive directement la contribution suivante.
+
+Troisièmement, et plus largement, aucun travail recensé ne compare
+plusieurs familles de mécanismes d'agrégation de contexte entre elles,
+sous un budget d'entraînement égal, sur plusieurs bancs d'essai aériens
+et UAV simultanément -- chaque mécanisme étant plutôt validé isolément
+sur le seul domaine pour lequel il a été conçu. La contribution C3
+(chapitre~\ref{chap:papier3}) comble ce manque en complétant l'évaluation
+sur DOTA v1.5, en réimplémentant et évaluant hors domaine les composants
+de CCP-YOLO, et en proposant deux nouvelles architectures (Y11SCC,
+Y11GLCCP) conçues précisément pour isoler si le bénéfice d'un mécanisme
+d'agrégation de contexte, lorsqu'il existe, provient de la répétition
+récursive d'une opération ou simplement de l'élargissement du champ
+réceptif que cette répétition produit.
