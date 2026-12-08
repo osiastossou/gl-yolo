@@ -206,6 +206,17 @@ variation de performance observée est attribuable au seul module
 remplacé. Enfin, la \textbf{tête} (\emph{head}) prédit, à chacune des
 trois résolutions P3/P4/P5, les boîtes englobantes et les classes.
 
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{img/architectures/arch_yolo11.pdf}
+\caption{Topologie squelette/cou/tête de YOLO11. Les trois contributions
+de cette thèse (GL-CAB au chapitre~\ref{chap:papier2} ; SPPFCSPC\_CBAM et
+GL\_PSWCA au chapitre~\ref{chap:papier3}) substituent chacune un module
+différent exactement à l'emplacement de SPPF, entre le squelette et
+C2PSA, sans modifier le reste de la topologie.}
+\label{fig:yolo11-lit}
+\end{figure}
+
 \subsection{Détecteurs spécialisés pour les petits objets}
 
 Au-delà des architectures génériques ci-dessus, certains travaux ciblent
@@ -262,6 +273,16 @@ SPPF, est le bloc standard au goulot d'étranglement (P5) de YOLO11, et
 c'est précisément ce bloc que remplacent les trois contributions
 architecturales de cette thèse (GL-CAB au chapitre~\ref{chap:papier2},
 SPPFCSPC\_CBAM et GL\_PSWCA au chapitre~\ref{chap:papier3}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\linewidth]{img/architectures/arch_sppf.pdf}
+\caption{SPPF : regroupement par maximum local en cascade (trois
+fenêtres $5\times5$ successives), sans branche de contournement ni
+attention -- le bloc que remplacent, chacune à sa manière, les trois
+contributions architecturales de cette thèse.}
+\label{fig:sppf-lit}
+\end{figure}
 
 \textbf{Connexion partielle inter-étapes.} CSPNet~\cite{wang2020cspnet}
 introduit le principe consistant à scinder l'entrée d'une étape en deux,
@@ -320,6 +341,16 @@ proposé pour un domaine d'application différent, est à l'origine de la
 contribution C2 de cette thèse (chapitre~\ref{chap:papier2}, GL-YOLO11),
 qui le substitue au bloc SPPF de YOLO11.
 
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.55\linewidth]{img/architectures/arch_gl_cab.pdf}
+\caption{GL-CAB~\cite{bao2023ddcls} : branches d'extraction de
+caractéristiques locales (LFE), de détail local (LDFE, compressée en un
+descripteur par canal) et globales (GFE), combinées par une porte
+sigmoïde.}
+\label{fig:glcab-lit}
+\end{figure}
+
 \textbf{CCP-YOLO.} Xiao et al.~\cite{xiao2026ccpyolo} proposent trois
 modifications architecturales de YOLOv11n pour la détection de défauts de
 surface sur l'acier : C3k2\_MSD, qui remplace C3k2 dans tout le squelette
@@ -335,6 +366,34 @@ introduit également GL\_PSWCA comme reformulation à passage unique de
 PSWCA, directement inspirée du principe de séparation global/local de
 GL-CAB mais appliquée à l'intérieur du rôle structurel de PSWCA plutôt
 que comme substitution directe de ce dernier.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_c3k2_msd.pdf}
+\caption{C3k2\_MSD (squelette)}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_iafm.pdf}
+\caption{IAFM (fusion, tête)}
+\end{subfigure}
+
+\vspace{1em}
+\begin{subfigure}[b]{0.6\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_pswca.pdf}
+\caption{PSWCA (goulot d'étranglement P5)}
+\end{subfigure}
+\caption{Les trois composants de CCP-YOLO~\cite{xiao2026ccpyolo} :
+C3k2\_MSD remplace C3k2 dans tout le squelette ; IAFM remplace la
+concaténation simple aux points de fusion de la pyramide de
+caractéristiques ; PSWCA remplace SPPF au goulot d'étranglement P5 en
+réutilisant un unique jeu de poids convolutifs trois fois, à un taux de
+dilatation progressivement croissant. Réimplémentés et évalués hors de
+leur domaine d'origine au chapitre~\ref{chap:papier3}, où GL\_PSWCA est
+introduit comme reformulation à passage unique de PSWCA.}
+\label{fig:ccpyolo-lit}
+\end{figure}
 
 \section{Ce qui distingue la détection de petits objets en imagerie aérienne et UAV}
 \label{sec:art-aerien}
