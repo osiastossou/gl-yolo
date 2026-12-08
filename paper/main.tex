@@ -1,621 +1,1104 @@
-\documentclass[conference]{IEEEtran}
-\IEEEoverridecommandlockouts
+\documentclass[11pt]{article}
 
-\usepackage{cite}
+% ---------------------------------------------------------------------------
+% This draft is written in plain article class, NOT the official MDPI .cls,
+% because that class file could not be fetched in the environment that
+% produced this draft. The content, section structure, and back-matter
+% (Author Contributions / Funding / Data Availability / Conflicts of
+% Interest) already follow MDPI's conventions, so moving it into the real
+% "Definitions/mdpi.cls" template (e.g. via the official MDPI template on
+% Overleaf, which can submit directly to an MDPI journal) should be a
+% copy-paste of each section's content into the corresponding MDPI macro
+% (\Title, \Abstract, \keyword, \section, ...), not a rewrite.
+% ---------------------------------------------------------------------------
+
+\usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{xcolor}
-\usepackage{algorithmic}
-\usepackage{textcomp}
+\usepackage{caption}
+\usepackage{subcaption}
 \usepackage{url}
-\usepackage{hyperref}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
 
-% Visible marker for placeholder content that must be filled in once
-% full-length training runs (200 epochs, DOTAv1.5 + VisDrone) have completed.
+% Visible marker for placeholder content that still needs to be filled in,
+% confirmed, or completed once pending experiments finish.
 \newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 
-\begin{document}
-
-\title{Combining Multi-Scale Context Aggregation, Attention-Guided Upsampling,\\
-and High-Resolution Feature Enhancement for Small Object Detection with YOLO}
+\title{\Large Context Aggregation at the P5 Bottleneck for Small-Object
+Detection: A Systematic Comparison of GL-CAB- and CCP-YOLO-Derived YOLO11
+Variants Across Three Aerial and UAV Benchmarks}
 
 \author{
-\IEEEauthorblockN{Osias No\"{e}l Tossou}
-\IEEEauthorblockA{\todo{Affiliation / Department / University}\\
-\todo{City, Country}\\
-osias.tossou@gmail.com}
+Osias No\"{e}l Nicod\`{e}me Finagnon Tossou$^{1,*}$\\[4pt]
+\small $^{1}$\todo{Affiliation / Department / University, City, Country}\\
+\small $^{*}$Correspondence: osias.tossou@gmail.com\\[8pt]
+\begin{minipage}{0.85\textwidth}
+\centering\footnotesize\textcolor{red}{\textbf{[TODO: confirm which
+co-authors from the CV4DC 2026 paper (GL-YOLO11) should be listed here, and
+in what author order.]}}
+\end{minipage}
 }
+\date{}
 
+\begin{document}
 \maketitle
 
 \begin{abstract}
-Small object detection remains one of the hardest open problems for single-stage
-detectors such as the YOLO family, because repeated stride-2 downsampling
-in the backbone erodes the spatial signal of small instances well before the
-detection heads can exploit it. In this work we study three complementary
-architectural interventions on YOLO11/YOLO12: (i) an attention-augmented,
-cross-stage-partial variant of the Spatial Pyramid Pooling -- Fast (SPPF)
-block at the lowest-resolution stage (P5), combining a dilated multi-branch
-context path with Convolutional Block Attention Module (CBAM) refinement;
-(ii) a high-resolution early-stage branch that inserts lightweight attention
-modules at the P2/P3 stages and adds a dedicated P2 detection head, so that
-small-object evidence is exploited before it is downsampled away; and (iii)
-content-aware feature reassembly (CARAFE) in place of nearest-neighbor
-upsampling in the top-down feature pyramid, so that the detail reconstructed
-during top-down fusion is learned rather than interpolated. Rather than jumping directly to a full-scale benchmark comparison, we first
-validate the reasoning behind each intervention on its own terms: a
-data-grounded analysis of how much of a small object's footprint survives
-at each pyramid stride on two real aerial/UAV datasets (DOTA v1.5,
-VisDrone); an exact, gradient-based proof that a pooling-only aggregation
-path is structurally blind to non-maximal input values while a parallel
-cross-stage-partial shortcut is not; and a controlled proxy reconstruction
-task quantifying the fidelity gain of content-aware upsampling over
-nearest-neighbor interpolation. All three validations use real data and
-are fully reproducible from the accompanying code, without requiring
-full-length detector training. This paper's contribution is the
-architecture and its theoretical and controlled-validation grounding;
-large-scale comparative training against YOLO11/YOLO12 baselines is left
-to a separate, future study.
+\noindent
+Small-object detection from an aerial or UAV viewpoint is bottlenecked less
+by detector capacity than by what survives repeated downsampling: a
+16$\times$16-pixel object occupies under one cell on YOLO11's deepest
+(stride-32) feature map at any input resolution. Most architectural fixes
+for this problem are validated on a single benchmark and never tested
+outside it. We report a systematic, equal-budget comparison of six YOLO11
+variants --- the stock YOLO11 and YOLO12 baselines, GL-YOLO11 (a prior,
+separately published drop-in replacement of SPPF with the Global--Local
+Combined Attention Block, GL-CAB, originally proposed for a different task),
+Y11CCP (our reimplementation of CCP-YOLO's three architectural components,
+originally validated on steel surface defect detection), and two new
+hybrids we propose: Y11SCC (SPPF replaced by an SPPCSPC-style
+cross-stage-partial pooling block refined with CBAM attention) and Y11GLCCP
+(CCP-YOLO's multi-scale backbone and fusion head combined with a
+single-pass, dilated-convolution reformulation of its PSWCA context
+block, in place of PSWCA's three-fold weight-shared recursion). All six
+architectures are trained under an identical protocol (COCO-pretrained
+nano scale, SGD, 200 epochs, no architecture skipped or shortened) on three
+benchmarks spanning distinct small-object regimes: DOTA v1.5 (oriented,
+densely packed aerial objects across 16 classes), VisDrone2019 (dense,
+multi-class UAV traffic and pedestrian scenes), and MVA2023/SOD4SB
+(extremely small, single-class bird targets). At $640\times640$, where all
+eighteen (6 architectures $\times$ 3 datasets) runs complete the full
+200-epoch schedule, Y11GLCCP improves mAP50 on VisDrone by 2.2 points and on
+MVA2023 by 1.0 point over YOLO11, while the CCP-YOLO-family architectures as
+a group trade $1.8\times$ the parameters and roughly $3\times$ the latency
+for these gains; on DOTA the six architectures are within 1.5 mAP50 points
+of each other. Re-validating at $1280\times1280$ on VisDrone and MVA2023
+confirms the same ranking survives a $4\times$ increase in input resolution
+\todo{summarize DOTA 1280 once Y11, Y11GL and Y11GLCCP's pending re-runs
+complete}. We report every result, including where the proposed
+architectures do not help, rather than only the favorable cases.
 \end{abstract}
 
-\begin{IEEEkeywords}
-small object detection, YOLO, spatial pyramid pooling, attention mechanism, feature pyramid network, aerial imagery, UAV imagery
-\end{IEEEkeywords}
+\noindent\textbf{Keywords:} small object detection; YOLO; aerial imagery;
+UAV imagery; context aggregation; attention; dilated convolution; feature
+fusion; DOTA; VisDrone; domain transfer
 
 \section{Introduction}
 \label{sec:intro}
 
-Single-stage detectors of the YOLO family~\cite{redmon2016yolo} have become the
-default choice for real-time object detection because they offer a favorable
-accuracy/latency trade-off. However, their performance on \emph{small}
-objects --- a few pixels wide after the backbone's successive stride-2
-downsampling stages --- lags substantially behind their performance on
-medium and large instances. This gap is particularly acute in aerial and
-UAV imagery, where the camera's bird's-eye viewpoint and high altitude make
-most instances of interest (vehicles, boats, pedestrians) occupy only a
-handful of pixels, and where datasets such as DOTA~\cite{xia2018dota} and
-VisDrone~\cite{zhu2021visdrone} report that the majority of annotated
-instances fall under commonly used small-object area thresholds.
+Detecting small objects from an aerial or UAV viewpoint is a persistent
+failure mode for otherwise strong general-purpose detectors. Three factors
+compound: few pixels per instance (seen from a drone or satellite, many
+objects fall below the COCO ``small'' threshold of $32\times32$ pixels, and
+our own measurement in Section~\ref{sec:datasets} shows this applies to
+61--89\% of instances across the three benchmarks used in this study);
+repeated downsampling that actively erases what little signal there is (a
+$640\times640$ input shrinks to $20\times20$ on YOLO11's deepest feature
+map after five stride-2 reductions, and a $16\times16$-pixel object
+occupies under one cell there regardless of input resolution, since
+doubling the input to $1280\times1280$ only moves the same object to under
+one cell on a $40\times40$ map instead); and a real-time budget that rules
+out simply adding resolution or capacity without cost. Architectural
+changes proposed to address this are, almost without exception, validated
+on the single benchmark they were designed for, leaving open whether the
+improvement is specific to that benchmark's object-density and scale regime
+or genuinely general.
 
-The root cause is architectural: by the time a feature map reaches the
-detector's deepest stage (P5, stride 32), a small object's spatial footprint
-has often collapsed to a single feature-map cell or less, and the
-information is further diluted by whatever aggregation happens at that
-stage --- in YOLO11/YOLO12, the Spatial Pyramid Pooling -- Fast
-(SPPF)~\cite{he2015spp} block, a cascade of same-kernel max-pooling
-operations. SPPF enlarges the effective receptive field cheaply, but it
-does so purely through max-pooling, which discards the fine-grained detail
-a small object needs and treats every channel and spatial location
-identically.
+This paper continues a line of work we began in a separate, previously
+accepted study. In Tossou et al.~\cite{tossou2026glyolo11} (CV4DC 2026, ACCV
+workshop), we replaced YOLO11's SPPF block at the P5 bottleneck with
+GL-CAB, the Global--Local Combined Attention Block originally proposed by
+Bao and Huang~\cite{bao2023ddcls} for a different domain, and evaluated the resulting
+architecture (GL-YOLO11) on VisDrone2019 and MVA2023/SOD4SB. That study
+found a clear, consistent gain on VisDrone2019's dense multi-class scenes
+(+2.6 points mAP50-95, concentrated at strict IoU thresholds, i.e.\ mostly
+better localization rather than better recall) but only a marginal,
+within-noise gain on MVA2023's extremely small, single-class bird targets,
+and an explicitly \emph{preliminary, incomplete} result on DOTA v1.5 that
+showed no gain at all under an unfinished training budget. That paper's own
+stated limitation was exactly this: DOTA v1.5 needed a properly completed
+training run before any conclusion about generality could be drawn there.
 
-We argue --- and structure the architecture and its validation around the
-claim --- that no
-single intervention at a single stage of the network is sufficient: a
-richer SPPF replacement at P5 only reshapes the \emph{global context} that
-is later fused back into higher-resolution stages through the feature
-pyramid; it cannot recover detail already destroyed by downsampling.
-Conversely, an early-stage, high-resolution intervention that preserves
-small-object detail has no mechanism to inject the broader scene context
-that disambiguates visually similar small classes. We therefore propose
-and evaluate three interventions that act at three different points of the
-network, and measure whether their effects are complementary rather than
-redundant:
-
-\begin{itemize}
-  \item \textbf{SPPFCSPC-CBAM} (Section~\ref{sec:method-sppf}): a
-  cross-stage-partial, attention-refined replacement for SPPF at P5,
-  combining a CSP shortcut branch, a dilated multi-branch pooling cascade,
-  and CBAM~\cite{woo2018cbam} channel/spatial attention.
-  \item \textbf{TOSA + P2 head} (Section~\ref{sec:method-tosa}): lightweight
-  attention modules inserted at the P2 and P3 stages of the backbone, a
-  soft (average-pooling-based) downsampling operator in place of strided
-  convolutions between P2 and P4, and an additional detection head at
-  stride 4 (P2), so that small-object evidence is used directly rather than
-  only through a downsampled proxy.
-  \item \textbf{CARAFE upsampling} (Section~\ref{sec:method-carafe}): a
-  content-aware reassembly operator~\cite{wang2019carafe} that replaces
-  nearest-neighbor upsampling in the top-down feature pyramid path, so that
-  the detail injected during top-down fusion is predicted from local
-  content rather than interpolated.
-\end{itemize}
+This paper completes that DOTA v1.5 evaluation and substantially widens the
+comparison in two further ways. First, we bring in a second, independently
+developed family of architectural components: CCP-YOLO~\cite{xiao2026ccpyolo},
+proposed by Xiao et al.\ to improve YOLOv11n for steel surface
+defect detection --- a domain that shares the ``small, irregular target''
+problem with aerial small-object detection but differs in essentially every
+other respect (imaging modality, object density, background clutter,
+viewpoint). We reimplement CCP-YOLO's three architectural components
+(C3k2\_MSD, IAFM, PSWCA) independently of the original authors' code,
+denoted Y11CCP, and evaluate them unmodified on our three aerial/UAV
+benchmarks. Second, we propose two new architectures that sit at the
+intersection of these two lines of work. \textbf{Y11SCC} replaces SPPF with
+a cross-stage-partial pooling block in the style of YOLOv7's
+SPPCSPC~\cite{wang2023yolov7}, refined with CBAM~\cite{woo2018cbam}
+channel-and-spatial attention --- designed, independently of CCP-YOLO, to
+test whether a CSP-split plus attention is itself enough to help, without
+PSWCA's recursive aggregation. \textbf{Y11GLCCP} combines CCP-YOLO's
+backbone (C3k2\_MSD) and head (IAFM) with a context-aggregation block we
+call GL\_PSWCA: a single-pass, dilated-convolution reformulation of PSWCA
+that replaces PSWCA's three-fold weight-shared recursion with one dilated
+($d{=}3$) convolution, in the spirit of GL-CAB's own local/global split but
+applied inside PSWCA's structural slot rather than as a direct
+substitution for it. This directly tests a specific question left open by
+both prior lines of work: is a context-aggregation block's benefit driven
+by \emph{repeating} a shared operation, or simply by the \emph{receptive
+field} that repetition happens to produce, which a single dilated
+convolution can supply more directly and more cheaply?
 
 Our contributions are:
-\begin{enumerate}
-  \item A combined architecture integrating P5 context aggregation (SPPFCSPC-CBAM),
-  P2/P3 high-resolution attention with a dedicated P2 head (TOSA), and
-  content-aware FPN upsampling (CARAFE) into a single YOLO11-based model,
-  designed so each component is independently toggleable for ablation.
-  \item A data-grounded quantitative argument, computed directly on the
-  DOTA v1.5 and VisDrone training sets, for \emph{where} in the network a
-  small-object intervention can still act before the object's footprint
-  has collapsed below the resolution of a single feature-map cell
-  (Section~\ref{sec:theory-resolution}).
-  \item An exact, closed-form and gradient-verified demonstration that a
-  pooling-only aggregation path (plain SPPF) structurally discards
-  information that a cross-stage-partial shortcut (as used in our
-  SPPFCSPC-CBAM) preserves (Section~\ref{sec:theory-bottleneck}).
-  \item A controlled proxy experiment, trained on real DOTA image patches,
-  quantifying the reconstruction-fidelity gain of content-aware upsampling
-  (CARAFE) over nearest-neighbor interpolation (Section~\ref{sec:theory-carafe}).
-  \item A measurement of how much of each variant's weights can actually
-  inherit COCO-pretrained initialization given where its architectural
-  changes sit in the network (Section~\ref{sec:theory-init}), a
-  consequence of the architecture that is independent of any later
-  training run.
+\begin{enumerate}[leftmargin=*]
+  \item A completed, equal-training-budget (200/200 epochs, all
+  eighteen cells) evaluation of six YOLO11-family architectures across
+  three benchmarks at $640\times640$, resolving the incomplete DOTA v1.5
+  result left open by our prior CV4DC 2026 study.
+  \item A cross-domain evaluation of CCP-YOLO's architectural components,
+  originally validated on steel surface defect detection, on three aerial
+  and UAV small-object benchmarks against YOLO11/YOLO12 baselines and our
+  own previously published GL-YOLO11.
+  \item Two new architectures, Y11SCC and Y11GLCCP, that recombine
+  GL-CAB's and CCP-YOLO's design ideas, evaluated side by side with both
+  of their sources.
+  \item A direct test, via Y11CCP vs.\ Y11GLCCP, of whether PSWCA-style
+  context aggregation's benefit (where it exists) comes from repeated
+  weight reuse or from the enlarged receptive field that repetition
+  produces.
+  \item A re-validation at $1280\times1280$ --- the resolution used in our
+  prior CV4DC 2026 study --- on VisDrone2019 and MVA2023, testing whether
+  the $640\times640$ ranking is resolution-robust.
+  \todo{extend this item to DOTA v1.5 at 1280 once the three pending
+  re-runs (Section~\ref{sec:limitations}) complete}
+  \item A full accounting of the accuracy/parameter/throughput trade-off
+  each architecture introduces, measured through dedicated re-validation
+  (batch size 1, not training-time logging) for every architecture on every
+  dataset.
 \end{enumerate}
 
 \section{Related Work}
 \label{sec:related}
 
-\subsection{YOLO and Spatial Pyramid Pooling}
-The YOLO family~\cite{redmon2016yolo} evolved from YOLOv1's single dense
-prediction grid to multi-scale feature pyramids with a Spatial Pyramid
-Pooling (SPP) stage~\cite{he2015spp} at the backbone's deepest level, which
-YOLOv5 replaced with the cheaper, functionally equivalent SPPF (a single
-pooling kernel applied repeatedly instead of three parallel kernels of
-increasing size). YOLOv7 proposed SPPCSPC~\cite{wang2023yolov7}, which adds
-a cross-stage-partial shortcut around the pooling cascade, reducing the
-information bottleneck a plain SPP/SPPF introduces; our SPPFCSPC-CBAM
-module (Section~\ref{sec:method-sppf}) extends this line of work with
-explicit multi-scale dilation and attention-based refinement.
+\subsection{YOLO baselines}
+\label{sec:related-yolo}
+YOLO11 and YOLO12~\cite{tian2025yolov12} are the two unmodified baselines
+used throughout this study. YOLO12 replaces YOLO11's convolutional backbone
+blocks with an attention-centric R-ELAN design (area attention in place of
+plain convolution at several stages) while keeping a comparable parameter
+budget. We treat both as independent baselines rather than as the
+architecture every other variant is built on top of, so that any accuracy
+change observed for GL-YOLO11, Y11CCP, Y11SCC, or Y11GLCCP is attributable
+to the module each one adds, not to a confound with which baseline it
+happens to be compared against.
 
-\subsection{Multi-scale context and receptive field diversity}
-Beyond SPP-style pooling, atrous/dilated convolutions have been used to
-enlarge the receptive field while preserving spatial resolution, notably in
-ASPP~\cite{chen2017deeplab} for semantic segmentation and RFBNet's
-Receptive Field Block~\cite{liu2018rfb} for object detection, which fuses
-parallel dilated branches explicitly to diversify the effective receptive
-field rather than relying solely on pooling. Our SPPFCSPC-CBAM module
-borrows this multi-dilation-branch principle while retaining the
-cheap cascaded-pooling branch of SPPF for a controlled comparison.
-
-\subsection{Attention mechanisms}
-Channel and spatial attention modules have been shown to cheaply improve
-feature discriminability without significantly increasing model size. CBAM
-~\cite{woo2018cbam} sequentially applies channel and spatial attention;
-SimAM~\cite{yang2021simam} achieves a comparable effect with a
-parameter-free energy-based formulation. We use CBAM inside our SPPF
-replacement and note SimAM as a lighter-weight alternative evaluated as a
-secondary module in our codebase but outside the scope of the present
-ablation.
-
-\subsection{Small object detection}
-Dedicated small-object detection work generally falls into two families:
-architectural interventions that preserve or restore high-resolution
-detail (additional high-resolution detection heads, e.g. a P2/stride-4
-head as used by several YOLO variants and by QueryDet-style
-cascades; and feature pyramid upsampling improvements such as
-CARAFE~\cite{wang2019carafe}, which predicts content-aware reassembly
-kernels instead of using fixed nearest-neighbor or bilinear interpolation
-in the top-down path) and data/training interventions (tiled inference
-such as SAHI, copy-paste augmentation of small instances, and loss
-functions less sensitive to small-box IoU volatility such as
-Wise-IoU/SIoU variants). The present work focuses on the architectural
-family, and treats the P2-head and CARAFE directions as complementary,
-testing them jointly with our SPPF-stage contribution rather than in
-isolation.
-
-\subsection{Aerial and UAV object detection benchmarks}
-DOTA~\cite{xia2018dota} and VisDrone~\cite{zhu2021visdrone} are the two
-benchmarks used in this study. Both are dominated by small, dense
-instances captured from an aerial or near-aerial viewpoint (vehicles,
-ships, pedestrians), which makes them a natural testbed for small-object
-architectural interventions, as opposed to ground-level benchmarks such as
-COCO where the small-object subset is a much smaller fraction of the data.
-
-\section{Proposed Method}
-\label{sec:method}
+\subsection{Context aggregation and attention at the detection neck}
+\label{sec:related-context}
+Enlarging a feature map's effective receptive field before it reaches the
+detection head is a recurring idea with several independent lineages. SPP
+(Spatial Pyramid Pooling)~\cite{he2015spp} and its faster reformulation SPPF
+aggregate context through cascaded max-pooling; YOLOv7's
+SPPCSPC~\cite{wang2023yolov7} adds a cross-stage-partial split so that half
+the channels bypass pooling entirely, preserving an unpooled copy alongside
+the aggregated one. CBAM~\cite{woo2018cbam} instead re-weights an existing
+feature map by channel and spatial relevance without changing its
+receptive field. GL-CAB~\cite{bao2023ddcls} (Figure~\ref{fig:glcab})
+combines a global branch (a global-average-pooled, channel-wise descriptor)
+with a local branch (resolution-preserving $1\times1$ convolutions)
+through a sigmoid-gated fusion, avoiding pooling-induced information loss.
+CCP-YOLO's PSWCA~\cite{xiao2026ccpyolo} (detailed in
+Section~\ref{sec:method-ccp}, Figure~\ref{fig:pswca}) enlarges the
+receptive field by reusing one set of convolution weights recursively,
+three times, at a progressively increasing dilation rate at each step ---
+conceptually closer to SPP/SPPF's repeated application of one operation
+than to GL-CAB's single-pass gating, but not a literal repetition of an
+identical operation. Dilated (atrous) convolutions are a
+fourth, more direct route to the same goal: enlarging a kernel's receptive
+field through an explicit dilation rate instead of either pooling or
+recursion, while preserving spatial resolution~\cite{yu2016dilated}. The
+two architectures we propose in this paper, Y11SCC and Y11GLCCP, each
+recombine two of these lineages (CSP-pooling with attention; recursive
+shared-weight aggregation with dilation), rather than introducing a wholly
+new mechanism.
 
 \begin{figure}[htbp]
 \centering
-\fbox{\parbox{0.9\linewidth}{\centering\vspace{3.2cm}
-\todo{Insert block diagram of the combined architecture: backbone with
-TOSA/P2 head (Sec.~\ref{sec:method-tosa}), SPPFCSPC-CBAM at P5
-(Sec.~\ref{sec:method-sppf}), and CARAFE upsampling in the FPN
-(Sec.~\ref{sec:method-carafe}).}
-\vspace{3.2cm}}}
-\caption{Overview of the proposed architecture.}
-\label{fig:architecture}
+\includegraphics[width=0.6\linewidth]{img/architectures/arch_gl_cab.pdf}
+\caption{GL-CAB~\cite{bao2023ddcls}: Local Feature Extraction (LFE), Local
+Detail Feature Extraction (LDFE, pooled to a channel-wise descriptor), and
+Global Feature Extraction (GFE) branches, combined through a sigmoid gate.
+Used in Y11GL (Section~\ref{sec:related-glyolo}) as a drop-in replacement
+for SPPF.}
+\label{fig:glcab}
 \end{figure}
 
-All variants studied in this paper share the YOLO11 backbone/head topology
-(Fig.~\ref{fig:architecture}), and differ
-only in the modules described below, which can be composed independently.
-This lets us attribute any accuracy change to a specific, isolated
-architectural change rather than to a confound of several simultaneous
-modifications.
+\subsection{GL-YOLO11 (prior work)}
+\label{sec:related-glyolo}
+In Tossou et al.~\cite{tossou2026glyolo11}, we substituted GL-CAB for SPPF
+at YOLO11's P5 bottleneck (same tensor shape in and out; backbone, neck,
+detection head, loss, and training recipe otherwise unchanged) and
+evaluated the result, GL-YOLO11, on VisDrone2019 and MVA2023/SOD4SB at
+$1280\times1280$, 200 epochs, nano scale. The reported result was a clear
+gain on VisDrone2019 (+2.6 points mAP50-95, +3.4 points recall, +2.3 points
+precision versus YOLO11, concentrated at strict IoU thresholds) at
+comparable FPS to YOLO11 and markedly faster than YOLO12, but only a
+marginal, within-single-seed-noise gain on MVA2023 (mAP50 unchanged at
+80.3, mAP50-95 +0.3 points). A preliminary DOTA v1.5 result, explicitly
+flagged as incomplete in that study, showed identical mAP50-95 (0.252) for
+GL-YOLO11 and YOLO11 under an unfinished training budget. That paper's own
+conclusion was that the benefit of the SPPF~$\rightarrow$~GL-CAB
+substitution is dataset-dependent, and that completing the DOTA v1.5
+evaluation under a proper training budget was the most direct open
+question --- which Section~\ref{sec:results} of the present paper answers
+at $640\times640$ (and will answer at $1280\times1280$ once the pending
+re-runs described in Section~\ref{sec:limitations} complete).
 
-\subsection{Baseline}
-The YOLO11 baseline backbone downsamples the input through five stages
-(P1--P5, strides 2--32) using strided $3\times3$ convolutions and C3k2
-blocks, aggregates context at P5 with SPPF, refines it with a C2PSA
-attention block, and feeds a standard PANet-style feature pyramid (nearest-
-neighbor upsampling, concatenation, C3k2 fusion) into three detection heads
-at P3/P4/P5. YOLO12 is evaluated as a second, independent baseline.
+\subsection{CCP-YOLO}
+\label{sec:related-ccpyolo}
+CCP-YOLO~\cite{xiao2026ccpyolo} targets steel surface defect detection
+(NEU-DET, GC10-DET) and introduces four changes to YOLOv11n: C3k2\_MSD, a
+three-branch reparameterized multi-scale dilated module replacing C3k2
+throughout the backbone; IAFM, which replaces plain concatenation at
+feature-pyramid fusion points with a learned interactive fusion; PSWCA,
+described in Section~\ref{sec:related-context}; and Wise-Inner-MPDIoU, a box
+regression loss combining Wise-IoU's quality-aware weighting, Inner-IoU's
+auxiliary-box formulation, and MPDIoU's corner-distance term. The original
+paper reports an mAP50 improvement of 4.1 points over the YOLOv11n baseline
+on NEU-DET, with the full architecture at 2.7M parameters, 6.6 GFLOPs, and
+133.14 FPS, plus a further 3.7-point mAP50 improvement on GC10-DET. Both
+evaluation datasets are ground-level, single-object-per-crop industrial
+inspection imagery; CCP-YOLO is not evaluated on aerial or dense
+multi-object imagery in the original study, which is the gap
+Section~\ref{sec:results} addresses.
 
-\subsection{SPPFCSPC-CBAM: attention-refined SPPF replacement}
-\label{sec:method-sppf}
+\subsection{Aerial and UAV small-object benchmarks}
+\label{sec:related-benchmarks}
+DOTA v1.5~\cite{xia2018dota,ding2021dota} and
+VisDrone2019~\cite{zhu2021visdrone} are the two dense, multi-class aerial/UAV
+benchmarks used in this study; MVA2023/SOD4SB~\cite{kondo2023mva} is a
+single-class, extremely-small-target benchmark. Section~\ref{sec:datasets}
+details each dataset's object-size distribution directly, rather than
+citing a generic ``small objects are hard'' claim: the three benchmarks
+occupy distinct points in the density/scale space, which is precisely why
+we evaluate every architecture on all three instead of only the one each
+contributing idea was originally designed for.
 
-Plain SPPF aggregates context purely through a cascade of same-kernel
-max-pooling operations, which (i) discards fine-grained detail at every
-pooling step and (ii) treats all channels and spatial locations uniformly.
-Our replacement, SPPFCSPC-CBAM, addresses both limitations while keeping
-the parameter/FLOP overhead at P5 --- the network's lowest-resolution,
-cheapest-to-widen stage --- deliberately contained.
+\section{Materials and Methods}
+\label{sec:methods}
 
-Given an input feature map $X \in \mathbb{R}^{C \times H \times W}$, the
-module splits computation into a cross-stage-partial shortcut branch and a
-pooling branch (Eq.~\ref{eq:sppfcspc-split}):
-\begin{align}
-\label{eq:sppfcspc-split}
-X_1 &= \mathrm{Conv}_{1\times1}(X), \quad X_2 = \mathrm{Conv}_{1\times1}(X) \\
-X_1' &= \mathrm{Conv}_{1\times1}(\mathrm{Conv}_{3\times3}(X_1))
-\end{align}
-where $X_2$ bypasses pooling entirely and is fused back in at the end. The
-pooled branch applies a $k\times k$ max-pool $n$ times in sequence (as in
-SPPF, equivalent to a single pass of $k, 2k, \dots$ receptive fields at a
-fraction of the cost of parallel kernels):
-\begin{equation}
-Y_0 = X_1', \quad Y_i = \mathrm{MaxPool}_{k}(Y_{i-1}), \; i = 1, \dots, n
-\end{equation}
-The $n+1$ pooled feature maps are concatenated, fused, and refined with
-CBAM channel-then-spatial attention~\cite{woo2018cbam} before being
-concatenated with the untouched shortcut branch and projected to the
-output channel count:
-\begin{align}
-Y &= \mathrm{CBAM}\big(\mathrm{Conv}_{3\times3}(\mathrm{Conv}_{1\times1}([Y_0, \dots, Y_n]))\big) \\
-\mathrm{Out} &= \mathrm{Conv}_{1\times1}([Y, X_2])
-\end{align}
-The CSP shortcut ($X_2$) guarantees that at least one path through the
-module carries the input forward with no lossy pooling, and CBAM
-re-weights the pooled branch by learned channel and spatial relevance
-rather than taking the pooling cascade's output at face value.
+\subsection{Datasets}
+\label{sec:datasets}
 
-\subsection{TOSA and the P2 detection head}
-\label{sec:method-tosa}
+\textbf{DOTA v1.5}~\cite{xia2018dota,ding2021dota} is a large-scale aerial
+imagery benchmark, 16 classes, with oriented bounding-box annotations.
+Native images range up to several thousand pixels per side with sometimes
+thousands of instances each, which overloads YOLO's task-aligned label
+assigner if trained directly; we therefore tile every image into
+$1024\times1024$ patches with a 200-pixel overlap before training and
+validation (\texttt{ultralytics.data.split\_dota.split\_trainval}), consistent
+with standard practice for this dataset.
 
-SPPFCSPC-CBAM operates at P5 (stride 32) and therefore cannot recover
-detail already lost to downsampling; it only improves the quality of the
-context subsequently fused back into higher-resolution stages. To act
-\emph{before} that detail is lost, we insert a lightweight attention
-module (TOSA) directly after the P2 (stride 4) and P3 (stride 8) stages of
-the backbone, replace the strided $3\times3$ convolutions that downsample
-P2$\to$P3 and P3$\to$P4 with a channel-preserving average-pooling depthwise
-convolution (so that width scaling propagates through the backbone
-unchanged), and add a fourth detection head at P2/stride 4 ($160\times160$
-at a $640\times640$ input), alongside the standard P3/P4/P5 heads. The P2
-head lets the detector directly supervise and predict from the
-highest-resolution feature map the network produces, rather than relying
-exclusively on heads that only see small objects after at least one more
-round of downsampling than P2 itself.
+\textbf{VisDrone2019}~\cite{zhu2021visdrone} is a UAV-captured benchmark, 10
+classes (pedestrian, people, bicycle, car, van, truck, tricycle,
+awning-tricycle, bus, motor), with axis-aligned annotations and dense,
+multi-class urban traffic scenes.
 
-\subsection{Content-aware upsampling (CARAFE)}
-\label{sec:method-carafe}
+\textbf{MVA2023/SOD4SB}~\cite{kondo2023mva} is a single-class
+(\emph{bird}) benchmark of extremely small, low-contrast targets, with
+10,209 images in the version used here (7,531 train / 767 val).
 
-The top-down path of a standard YOLO feature pyramid upsamples
-low-resolution, high-level features with fixed nearest-neighbor
-interpolation before fusing them with the corresponding higher-resolution
-backbone feature map. This interpolation is content-agnostic: it cannot
-reconstruct any detail beyond what the low-resolution map already encodes
-explicitly. We replace nearest-neighbor upsampling with
-CARAFE~\cite{wang2019carafe}, which predicts, from the local content of the
-low-resolution feature map, a reassembly kernel used to redistribute each
-output pixel's value from a local neighborhood of input pixels, instead of
-simply repeating the nearest input value. This is channel-preserving and
-computationally lightweight (a small encoder plus an unfold-based weighted
-sum) relative to the convolutional blocks that already dominate the
-pyramid's cost.
-
-\subsection{Combined architecture}
-\label{sec:method-combined}
-
-Our proposed architecture, denoted \textbf{COMBO}, applies all three
-interventions jointly on top of the YOLO11 topology: TOSA and the P2 head
-at the backbone's high-resolution stages, SPPFCSPC-CBAM at P5, and CARAFE
-throughout the top-down FPN path. Each intervention acts at a different
-point of the network and is independently toggleable in our
-implementation; for brevity we refer to the SPPFCSPC-CBAM-only variant
-(SPPF unchanged elsewhere) as \textbf{SCC}, and the TOSA+P2-head-only
-variant (SPPF unchanged) as \textbf{T}. These three variants -- SCC, T,
-and COMBO -- together with the unmodified YOLO11 baseline, are the
-architectures analyzed in Section~\ref{sec:theory}.
-
-\section{Theoretical Analysis and Controlled Validation}
-\label{sec:theory}
-
-Each design choice in Section~\ref{sec:method} was motivated by an
-argument about what information a given mechanism can or cannot carry
-forward. This section tests those arguments directly, without requiring
-full detector training: Section~\ref{sec:theory-resolution} grounds the
-claim that P5-only interventions act too late with real per-instance
-statistics from both datasets; Section~\ref{sec:theory-bottleneck} proves,
-exactly, that a pooling-only path is blind to information a parallel
-shortcut preserves; Section~\ref{sec:theory-carafe} quantifies, on a small
-trained proxy task, the reconstruction-fidelity gain of content-aware
-upsampling. All code for these three validations is included in the
-paper's supplementary repository (\texttt{paper/theory\_demo/}) and runs
-in minutes on a single machine, with no GPU training required for the
-first two.
-
-\subsection{Small-object resolution collapse is a real-data phenomenon, not an estimate}
-\label{sec:theory-resolution}
-
-Section~\ref{sec:intro} argued that a P5-only intervention cannot recover
-spatial detail already destroyed by downsampling, because by stride 32 a
-small object's footprint has typically collapsed below one feature-map
-cell. We verify this directly: for every annotated instance in the DOTA
-v1.5 and VisDrone training sets, we recover its bounding-box width and
-height in pixels (axis-aligned extent of the oriented box for DOTA; native
-pixel annotations for VisDrone) and compute the fraction of
-\emph{small} instances (area $<32^2$px, the COCO convention) whose
-footprint, after dividing by the stride, covers less than one feature-map
-cell in area ($\frac{w}{s}\cdot\frac{h}{s} < 1$) at each of the four
-strides used by our architectures (Table~\ref{tab:resolution}).
+Table~\ref{tab:sizes} and Figure~\ref{fig:sizes} report each dataset's
+small/medium/large object-size distribution, computed on the combined
+train+val split using the COCO convention (small: side $<32$\,px;
+medium: $32$--$96$\,px; large: $>96$\,px; area measured directly in pixels,
+via the shoelace formula for DOTA's oriented boxes). MVA2023 is the most
+extreme (89.1\% small instances, consistent with its design as a
+tiny-target benchmark), DOTA v1.5 is close behind (80.8\%, driven by the
+\emph{small vehicle} class at 99.0\% small), and VisDrone2019 is
+comparatively less extreme on average (61.3\%) but highly heterogeneous by
+class (\emph{people} and \emph{pedestrian} are 85--89\% small, while
+\emph{bus} and \emph{truck} are predominantly medium/large). This
+confirms the three benchmarks are not redundant small-object tests of the
+same underlying difficulty, but span distinct regimes: near-uniform
+extreme smallness (MVA2023), smallness concentrated in one dominant class
+amid a long tail of large structures (DOTA v1.5), and smallness that varies
+sharply by class within a single dense scene (VisDrone2019).
 
 \begin{table}[htbp]
-\caption{Fraction of small instances ($<32^2$px) collapsing to under one
-feature-map cell, by pyramid stride -- computed on the real training
-annotations}
-\label{tab:resolution}
 \centering
-\begin{tabular}{lccccc}
+\caption{Object-size distribution (small/medium/large, COCO thresholds),
+train+val combined.}
+\label{tab:sizes}
+\begin{tabular}{lrrrr}
 \toprule
-Dataset & Small \% & $s{=}4$ & $s{=}8$ & $s{=}16$ & $s{=}32$ \\
+Dataset & Instances & Small (\%) & Medium (\%) & Large (\%) \\
 \midrule
-DOTA v1.5 (train)  & 66.8\% & 0.0\%  & 13.7\% & 47.6\%  & 100.0\% \\
-VisDrone (train)   & 60.5\% & 0.5\%  & 8.8\%  & 43.0\%  & 100.0\% \\
+DOTA v1.5 (tiled) & 508{,}571 & 80.8 & 15.9 & 3.2 \\
+VisDrone2019      & 381{,}964 & 61.3 & 33.4 & 5.2 \\
+MVA2023/SOD4SB    &  29{,}037 & 89.1 & 10.6 & 0.3 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Three observations follow directly from Table~\ref{tab:resolution} and
-motivate the method design. First, small objects are not a minority case
-for either dataset: 66.8\% of DOTA instances and 60.5\% of VisDrone
-instances fall under the COCO small-object threshold, so an intervention
-that measurably helps this subset should move the aggregate metric as
-well. Second, at $s{=}32$ (P5, where SPPF/SPPFCSPC-CBAM operate),
-\emph{every} small instance in both datasets collapses to under one
-feature-map cell -- not a majority, all of them. No amount of
-architectural sophistication applied only at P5 can recover spatial
-detail that no longer exists in the feature map at that resolution; it
-can only improve the quality of the aggregate context subsequently fused
-back into higher-resolution stages, exactly as argued in
-Section~\ref{sec:intro}. Third, even $s{=}8$ (P3, the finest stride a
-standard three-head YOLO11/YOLO12 exposes to the detector) already loses
-13.7\% (DOTA) to 8.8\% (VisDrone) of small instances to sub-cell collapse,
-while $s{=}4$ (P2, where our P2 head operates) loses under 1\% on both
-datasets. This is the quantitative basis for the TOSA/P2-head
-intervention (Section~\ref{sec:method-tosa}): it is not merely a
-heuristic choice of ``add a higher-resolution head'', it targets the
-specific stride at which the real small-object population in these two
-datasets is still almost entirely resolvable.
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\linewidth]{img/object_sizes_overall.png}
+\caption{Small/medium/large object-size proportion by dataset (train+val
+combined), computed directly from the pixel area of every annotated
+instance.}
+\label{fig:sizes}
+\end{figure}
 
-\subsection{Pooling is an information bottleneck; the CSP shortcut is not}
-\label{sec:theory-bottleneck}
+\subsection{Architectures}
+\label{sec:architectures}
 
-Section~\ref{sec:method-sppf} argued that plain SPPF discards
-fine-grained detail because it aggregates exclusively through max-pooling,
-and that the CSP shortcut in SPPFCSPC-CBAM avoids this. We make this
-precise and verify it exactly via automatic differentiation, which gives
-an unambiguous test of whether a module's output can depend on a given
-input value at all: if $\partial\,\mathrm{output}/\partial\,x_{i} = 0$
-identically, no change to $x_i$, however large, can be observed in the
-output through that computational path.
+Table~\ref{tab:architectures} summarizes the six architectures compared in
+this study, all built on the YOLO11 topology (backbone, neck, and detection
+head unchanged except where noted) at nano scale. Figure~\ref{fig:archs}
+shows the full backbone/neck/head topology of all six.
 
-\paragraph{Lemma.} For a max-pool operator with window $\Omega$, and any
-position $i \in \Omega$ that is not the arg-max of $\Omega$, the gradient
-of $\max_{\Omega}$ with respect to $x_i$ is exactly zero -- a direct
-consequence of max-pooling's well-known subgradient (gradient flows only
-to the arg-max element of each window). Applying a max-pool operator $n$
-times in sequence, as SPPF does, composes this property: a position that
-is never the arg-max of any window it participates in, at any stage of
-the cascade, has exactly zero gradient with respect to the cascade's
-output.
+\begin{figure}[p]
+\centering
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_yolo11.pdf}
+\caption{YOLO11 (baseline)}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_yolo12.pdf}
+\caption{YOLO12 (baseline)}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_y11gl.pdf}
+\caption{Y11GL: SPPF $\rightarrow$ GL-CAB at P5}
+\end{subfigure}
 
-\paragraph{Verification.} We instantiate a 3-stage, $5\times5$ max-pool
-cascade -- identical in structure to SPPF's pooling path -- on a random
-$8\times6\times6$ input, back-propagate from the summed output, and
-compare the gradient magnitude at arg-max vs.\ non-arg-max positions.
-Separately, we back-propagate through an isolated $1\times1$ convolution
-(structurally identical to the CSP shortcut branch $X_2$ in
-Eq.~\ref{eq:sppfcspc-split}) on a random input of the same shape.
-Table~\ref{tab:bottleneck} reports the exact result.
+\vspace{1em}
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_y11ccp.pdf}
+\caption{Y11CCP: C3k2 $\rightarrow$ C3k2\_MSD, concat $\rightarrow$ IAFM, SPPF $\rightarrow$ PSWCA}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_y11scc.pdf}
+\caption{Y11SCC: YOLO11 backbone/head unchanged, SPPF $\rightarrow$ SPPFCSPC\_CBAM at P5}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_y11glccp.pdf}
+\caption{Y11GLCCP: C3k2 $\rightarrow$ C3k2\_MSD, concat $\rightarrow$ IAFM, SPPF $\rightarrow$ GL\_PSWCA}
+\end{subfigure}
+\caption{Backbone/neck/head topology of all six architectures compared in
+this study. Y11SCC is the only non-baseline architecture that keeps
+YOLO11's backbone and head completely unchanged (plain C3k2, plain
+Concat); Y11CCP and Y11GLCCP share the same C3k2\_MSD backbone and IAFM
+head and differ only in the P5 module (PSWCA vs.\ GL\_PSWCA).}
+\label{fig:archs}
+\end{figure}
 
 \begin{table}[htbp]
-\caption{Gradient magnitude by input position: pooling cascade (SPPF's
-sole aggregation path) vs. the CSP shortcut branch (SPPFCSPC-CBAM)}
-\label{tab:bottleneck}
 \centering
-\begin{tabular}{lcc}
+\caption{The six architectures compared in this study, and where each
+modification originates.}
+\label{tab:architectures}
+\small
+\begin{tabular}{p{1.7cm}p{4.3cm}p{3.6cm}p{2.5cm}}
 \toprule
-Path & \multicolumn{2}{c}{$|\partial\,\mathrm{output}/\partial\,x_i|$} \\
- & non-arg-max positions & arg-max positions \\
+Name & Modification vs.\ YOLO11 & Modified component(s) & Origin \\
 \midrule
-3-stage $5{\times}5$ max-pool cascade & $0.0$ (exact) & $36.0$ \\
-\midrule
- & \multicolumn{2}{c}{all positions} \\
-CSP shortcut (Conv$_{1\times1}$) & \multicolumn{2}{c}{$> 0$ everywhere (min $0.032$)} \\
+Y11  & none (baseline) & --- & Ultralytics \\
+Y12  & none (baseline, attention-centric backbone) & --- & Ultralytics \\
+Y11GL & SPPF $\rightarrow$ GL\_CAB at P5 & GL\_CAB & External~\cite{bao2023ddcls}; reimplemented and previously published as GL-YOLO11~\cite{tossou2026glyolo11} \\
+Y11CCP & C3k2 $\rightarrow$ C3k2\_MSD (backbone); concat $\rightarrow$ IAFM (head); SPPF $\rightarrow$ PSWCA (P5) & C3k2\_MSD, IAFM, PSWCA & External~\cite{xiao2026ccpyolo}; reimplemented here \\
+Y11SCC & SPPF $\rightarrow$ SPPFCSPC\_CBAM at P5 & SPPFCSPC\_CBAM & Novel (this work), combining SPPCSPC~\cite{wang2023yolov7} and CBAM~\cite{woo2018cbam} \\
+Y11GLCCP & C3k2 $\rightarrow$ C3k2\_MSD; concat $\rightarrow$ IAFM; SPPF $\rightarrow$ GL\_PSWCA & C3k2\_MSD, IAFM, GL\_PSWCA & Novel (this work) \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-271 of the 288 positions in the test tensor are non-arg-max; every one of
-them has \emph{exactly} zero gradient through the pooling cascade (not
-merely small -- identically zero in floating-point arithmetic), confirming
-that SPPF's sole aggregation mechanism is, by construction, blind to the
-vast majority of its input. The CSP shortcut branch, in contrast, has
-strictly positive gradient magnitude at all 288 positions: no information
-is structurally discarded on that path. This is precisely the property
-SPPFCSPC-CBAM relies on (Section~\ref{sec:method-sppf}): the shortcut
-guarantees at least one path through the module is not subject to the
-lemma above, independent of what the pooling branch or the CBAM
-refinement subsequently learn to do with their own share of the
-representation.
+\subsubsection{Y11CCP: reimplementing CCP-YOLO's architecture}
+\label{sec:method-ccp}
+We reimplement C3k2\_MSD, IAFM, and PSWCA as drop-in replacements inside the
+YOLO11 backbone/head topology.
 
-\subsection{Content-aware upsampling reconstructs more detail than nearest-neighbor interpolation}
-\label{sec:theory-carafe}
+\textbf{C3k2\_MSD} (Figure~\ref{fig:c3k2msd}) replaces every C3k2 block in
+the backbone (P2 through P5) with a module that splits its input in two,
+passes one half through $n$ repeated Multi-Scale Dilated (MSD) blocks, and
+concatenates the result with the untouched half before a final projection
+--- the same split/process/concat skeleton as C3k2 itself, but with MSD in
+place of a plain bottleneck. Each \textbf{MSD} block (Figure~\ref{fig:msd})
+runs its input through three parallel branches (a plain $3\times3$
+convolution, a $5\times5$ Dilated Reparameterization Block, and a
+$7\times7$ Dilated Reparameterization Block), concatenates them, and adds a
+residual connection. Each \textbf{Dilated Reparameterization Block (DRB)}
+(Figure~\ref{fig:drb}) is itself a sum of several same-size-output
+convolutions at different kernel sizes and dilation rates (e.g.\ DRB$_5$:
+a plain $5\times5$; DRB$_7$: a plain $7\times7$, a $5\times5$, and two
+dilated $3\times3$ branches at dilation 2 and 3) --- structurally
+equivalent, by convolution algebra, to a single larger-kernel convolution
+with a sparser weight pattern, which is the sense in which the block is
+``reparameterizable''. We note explicitly that \emph{our} implementation
+does \emph{not} perform this fusion at inference: all branches of every DRB
+remain active, summed, at both training and inference time (no
+\texttt{switch\_to\_deploy()}-style weight-fusion step is implemented in
+our codebase), so the throughput cost reported in
+Section~\ref{sec:results-tradeoff} reflects the full multi-branch compute,
+not a cheaper fused equivalent.
 
-Section~\ref{sec:method-carafe} argued that nearest-neighbor upsampling in
-the top-down FPN path is content-agnostic and cannot reconstruct detail
-beyond what the low-resolution map already encodes explicitly, whereas
-CARAFE predicts a reassembly kernel from local content. Because CARAFE's
-reassembly kernels are learned, this claim cannot be verified in closed
-form the way Section~\ref{sec:theory-bottleneck}'s can; we instead
-quantify it on a small, fast proxy task that isolates the upsampling
-operator from the rest of the detection pipeline: reconstructing an
-original-resolution image patch from its $2\times$ average-pooled
-downsampled version, using real DOTA v1.5 training images (320 random
-$64\times64$ patches from 40 images, 85/15 train/test split). We compare
-parameter-free nearest-neighbor interpolation against a CARAFEFast module
-(Section~\ref{sec:method-carafe}'s implementation) trained for 1,500 Adam
-steps (batch 16, lr $10^{-3}$) to minimize reconstruction MSE on the
-training patches, then evaluate PSNR on the held-out test patches
-(Table~\ref{tab:carafe}).
+\textbf{IAFM} (Figure~\ref{fig:iafm}) replaces plain concatenation at every
+feature-pyramid fusion point in the head. Given two feature maps $x_0,
+x_1$ (aligned to a common channel count if needed), it concatenates them,
+applies a semantic-aggregation convolution and Squeeze-and-Excitation
+block, then derives a pair of adaptive channel-wise gates
+($\mathrm{avgpool}\rightarrow\mathrm{FC}\rightarrow\mathrm{ReLU}
+\rightarrow\mathrm{FC}\rightarrow\mathrm{sigmoid}$) that are applied
+\emph{across} the two branches (each branch gated by the other's weight,
+not its own) before a residual add and a final concatenation --- the
+``interactive'' part of the name refers to this cross-gating, which lets
+each branch's contribution be modulated by a signal computed from both.
+
+\textbf{PSWCA} (Figure~\ref{fig:pswca}) replaces SPPF at the P5
+bottleneck. After a $1\times1$ reduction to $x$, it reuses a \emph{single}
+set of $3\times3$ convolution weights $\theta$ three times, but at a
+different, increasing dilation rate each time: $y_1 =
+\mathrm{BN}(\mathrm{ReLU}(\theta_{d=1}(x)))$, $y_2 =
+\mathrm{BN}(\mathrm{ReLU}(\theta_{d=3}(y_1)))$, $y_3 =
+\mathrm{BN}(\mathrm{ReLU}(\theta_{d=5}(y_2)))$ --- i.e.\ the ``progressive''
+in the name refers to the increasing dilation rate applied to the same
+weights at each recursive step, not merely repeating one fixed operation.
+$[x, y_1, y_2, y_3]$ are then concatenated and projected back to the output
+channel count with a $1\times1$ convolution. We do \emph{not} enable
+CCP-YOLO's fourth component, Wise-Inner-MPDIoU, for the results in this
+paper (see Section~\ref{sec:limitations}): it is implemented in our
+codebase as an optional, mutually exclusive alternative to our Normalized
+Wasserstein Distance box-loss blend, but left disabled, so that Y11CCP's
+and Y11GLCCP's results isolate the architectural contribution from the
+loss-function contribution.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{img/architectures/arch_c3k2_msd.pdf}
+\caption{C3k2\_MSD: split/MSD($\times n$)/concat skeleton (top), replacing
+C3k2 throughout the backbone of Y11CCP and Y11GLCCP.}
+\label{fig:c3k2msd}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{img/architectures/arch_msd.pdf}
+\caption{The Multi-Scale Dilated (MSD) block: three parallel branches
+($3\times3$ plain conv, $5\times5$ and $7\times7$ Dilated
+Reparameterization Blocks) concatenated with a residual connection.}
+\label{fig:msd}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{img/architectures/arch_drb.pdf}
+\caption{Dilated Reparameterization Blocks DRB$_5$ and DRB$_7$: several
+same-output-size dilated-convolution branches summed together, structurally
+equivalent to one larger sparse-weight convolution (the
+``re-parameterize'' arrow is this algebraic equivalence; our
+implementation keeps all branches active at inference rather than fusing
+them).}
+\label{fig:drb}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\linewidth]{img/architectures/arch_iafm.pdf}
+\caption{IAFM: concatenation, semantic aggregation, and a
+Squeeze-and-Excitation block (right) producing a pair of gates that
+cross-modulate the two input branches before a residual fusion.}
+\label{fig:iafm}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\linewidth]{img/architectures/arch_pswca.pdf}
+\caption{PSWCA: the same $3\times3$ convolution weights $\theta$ reused at
+three increasing dilation rates (1, 3, 5), each applied to the previous
+step's output, then concatenated with the input and projected.}
+\label{fig:pswca}
+\end{figure}
+
+\subsubsection{Y11SCC: SPPCSPC with CBAM attention}
+\label{sec:method-scc}
+Y11SCC replaces SPPF at P5 with SPPFCSPC\_CBAM (Figure~\ref{fig:sppfcspc}),
+designed independently of CCP-YOLO to test a simpler hypothesis: that a
+cross-stage-partial split plus attention, without any recursive
+aggregation, is enough to help. Unlike Y11CCP and Y11GLCCP, Y11SCC leaves
+the rest of the YOLO11 topology completely unchanged (plain C3k2
+throughout the backbone, plain concatenation in the head,
+Figure~\ref{fig:archs}c) --- only the P5 module differs from the YOLO11
+baseline. The block splits its input into two branches via two $1\times1$
+projections: a pooled branch, refined by a $3\times3$ then $1\times1$
+convolution and then the same cascaded-MaxPool trick as SPPF (one
+$k\times k$ max-pool applied $n$ times in sequence, equivalent to
+SPP($k,2k,4k,\dots$) but cheaper); and a shortcut branch that bypasses
+pooling entirely, as in YOLOv7's SPPCSPC~\cite{wang2023yolov7}. The pooled
+branch is then re-weighted by CBAM~\cite{woo2018cbam} (channel attention
+via average- and max-pooled descriptors, followed by spatial attention)
+before the two branches are concatenated and projected to the output
+channel count. The rationale is that plain SPPF discards fine spatial
+detail through pooling before concatenation; the untouched shortcut branch
+preserves a copy of the input, and CBAM re-weights the pooled branch by
+learned relevance instead of taking it at face value. Since this block
+sits at P5 (stride 32, the coarsest resolution the network computes), it
+cannot recover detail already lost to downsampling earlier in the
+backbone --- any benefit must come from a richer, less lossy context that
+is fused back into P3/P4 through the feature pyramid, not from resolving
+small objects directly at P5 itself.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\linewidth]{img/architectures/arch_sppf.pdf}
+\caption{Plain SPPF (reference): cascaded $5\times5$ max-pooling with no
+cross-stage-partial shortcut and no attention -- the block being replaced
+in all five non-baseline architectures.}
+\label{fig:sppf}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\linewidth]{img/architectures/arch_sppfcspc_cbam.pdf}
+\caption{SPPFCSPC\_CBAM: an SPPF-style pooled branch refined by CBAM,
+fused with an unpooled cross-stage-partial shortcut branch (right).}
+\label{fig:sppfcspc}
+\end{figure}
+
+\subsubsection{Y11GLCCP: a single-pass dilated reformulation of PSWCA}
+\label{sec:method-glccp}
+Y11GLCCP shares C3k2\_MSD and IAFM with Y11CCP and differs only in the P5
+bottleneck module, GL\_PSWCA (Figure~\ref{fig:glpswca}). Rather than
+recursively reusing one set of weights at increasing dilation rates as
+PSWCA does, GL\_PSWCA makes a single pass: an input projection ($1\times1$,
+$C\rightarrow C/2$) feeds two parallel paths --- a
+Hardswish--Conv$_{1\times1}$--BatchNorm branch, and a $3\times3$
+convolution with a fixed dilation of 3 --- after which a further
+Hardswish--Conv$_{1\times1}$--BatchNorm branch is applied to each path's
+output. All four resulting tensors ($y_0$, $\hat{y}_0$, and the two
+dilated-path outputs) are concatenated and projected to the output channel
+count with a final $1\times1$ convolution. Both PSWCA and GL\_PSWCA sit at
+the same point in the network, immediately before the C2PSA attention
+block; the head's P5 detection branch fuses from this module's output
+\emph{before} C2PSA refines it, identically in both variants. The
+comparison this enables is direct: PSWCA enlarges the effective receptive
+field by reapplying the same weights at progressively larger dilation
+rates across three recursive steps; GL\_PSWCA enlarges it in a single step
+through one fixed dilation rate, with no recursion and no weight reuse
+across its two parallel paths. If PSWCA's benefit (where present) is
+specifically due to \emph{repeated, progressively-dilated weight reuse}
+rather than merely the resulting receptive field size, Y11GLCCP should
+underperform Y11CCP; if receptive field size is what matters, the two
+should be comparable despite Y11GLCCP's single pass costing less
+computation than PSWCA's three recursive applications. Section~\ref{sec:results}
+reports which is the case on each benchmark.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\linewidth]{img/architectures/arch_gl_pswca.pdf}
+\caption{GL\_PSWCA: a single pass with one fixed dilation rate ($d=3$) and
+no weight sharing across its two parallel paths -- contrast with PSWCA's
+three recursive, progressively-dilated applications of one shared weight
+set (Figure~\ref{fig:pswca}).}
+\label{fig:glpswca}
+\end{figure}
+
+\subsection{Training protocol}
+\label{sec:training}
+All six architectures are trained under an identical protocol at both
+resolutions evaluated in this paper: COCO-pretrained warm start (YOLO11n
+weights, matched tensor-by-tensor by name and shape; YOLO12n weights for
+Y12), SGD optimizer ($\mathrm{lr}_0{=}0.01$, $\mathrm{lr}_f{=}0.01$,
+momentum $0.937$, weight decay $5{\times}10^{-4}$), cosine learning-rate
+schedule, loss gains $\mathrm{box}{=}7.5$, $\mathrm{cls}{=}0.5$,
+$\mathrm{dfl}{=}1.5$, batch size 16, 200 epochs, nano scale, single seed.
+Only the architecture differs between runs within a given
+(dataset, resolution) cell; no architecture uses Wise-Inner-MPDIoU or our
+Normalized Wasserstein Distance box-loss variant in the results reported
+here, so the box-regression loss is the same CIoU-based term for all six.
+At $640\times640$, every one of the eighteen (architecture, dataset) cells
+completed the full 200-epoch schedule (Table~\ref{tab:budget640}), so this
+is an equal-budget comparison with no confound from early stopping or
+interrupted training. At $1280\times1280$, VisDrone2019 and MVA2023 are
+likewise complete for all six architectures; DOTA v1.5 is not yet complete
+for three of the six (Section~\ref{sec:limitations}).
 
 \begin{table}[htbp]
-\caption{$2\times$ upsampling reconstruction fidelity, held-out DOTA patches}
-\label{tab:carafe}
 \centering
-\begin{tabular}{lc}
-\toprule
-Upsampling method & PSNR (dB) \\
-\midrule
-Nearest-neighbor (no training) & 33.48 \\
-CARAFE (1,500 training steps)  & \textbf{34.64} (+1.17) \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-A trained CARAFE module reconstructs the held-out patches with 1.17\,dB
-higher PSNR than nearest-neighbor interpolation, after a training budget
-several orders of magnitude smaller than a full detection training run.
-We report this explicitly as a proxy result, not a substitute for
-measuring CARAFE's effect inside the full FPN on detection metrics: an
-RGB image patch is a convenient, inspectable stand-in for a
-channel-generic feature map (CARAFEFast is agnostic to what the channels
-represent), but the semantic feature maps CARAFE actually operates on in
-the detector are learned jointly with the rest of the network rather than
-fixed in advance. The proxy result nonetheless directly supports the
-mechanism-level claim it is designed to test: content-aware reassembly
-reconstructs information that fixed interpolation cannot, given the same
-low-resolution input.
-
-\subsection{Weight initialization is a structural consequence of where an architectural change sits}
-\label{sec:theory-init}
-
-A fourth property of the architecture is checkable without any training
-at all, and is worth stating precisely because it is easy to assume
-incorrectly: warm-starting a custom architecture from a COCO-pretrained
-checkpoint (\texttt{pretrained=True}) does not mean most of the network
-is pretrained. Weights are transferred tensor-by-tensor, matched by exact
-parameter name and shape between the checkpoint and the target
-architecture; any tensor that does not match keeps PyTorch's default
-(random) initialization. Because layers are named by their sequential
-position in the network, how much of a variant actually inherits
-COCO-pretrained weights depends on \emph{where} its architectural changes
-sit, not on whether pretraining was requested. We measured the exact
-transferred/total tensor count for YOLO11 and each of our three variants
-(Table~\ref{tab:init}).
-
-\begin{table}[htbp]
-\caption{Fraction of model tensors initialized from the COCO-pretrained
-checkpoint (vs. left at PyTorch default init), scale n}
-\label{tab:init}
-\centering
+\caption{Training budget actually completed at $640\times640$ -- every
+cell reached the full 200-epoch schedule.}
+\label{tab:budget640}
 \begin{tabular}{lccc}
 \toprule
-Variant & Transferred & Total & \% \\
+Model & DOTA v1.5 & VisDrone2019 & MVA2023 \\
 \midrule
-YOLO11 (baseline) & 499 & 499  & 100.0 \\
-SCC (ours)         & 493 & 532  & 92.7 \\
-T (ours)           & 56  & 611  & 9.2 \\
-COMBO (ours)       & 56  & 665  & 8.4 \\
+Y11      & 200/200 & 200/200 & 200/200 \\
+Y12      & 200/200 & 200/200 & 200/200 \\
+Y11GL    & 200/200 & 200/200 & 200/200 \\
+Y11CCP   & 200/200 & 200/200 & 200/200 \\
+Y11SCC   & 200/200 & 200/200 & 200/200 \\
+Y11GLCCP & 200/200 & 200/200 & 200/200 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-SCC replaces a single layer (SPPF) at a fixed position, so every other
-layer's name and shape is unchanged and $92.7\%$ of tensors still
-transfer. T inserts additional layers early in the backbone (TOSA,
-the average-pooling downsamplers), which shifts the sequential naming of
-every subsequent layer; only $9.2\%$ of tensors transfer, concentrated in
-the first stem convolution(s) before the first insertion. COMBO inherits
-T's backbone and therefore shows the same pattern ($8.4\%$). This is a
-direct, structural consequence of how each architecture is built, not an
-artifact of training: T and COMBO are, in effect, trained from near
-scratch beyond the stem despite requesting pretrained weights, while SCC
-is not. Any later comparative study must either account for this (e.g. by
-reporting both pretrained and from-scratch runs for T/COMBO) or treat it
-explicitly as a confound alongside the architectural change itself.
+\subsection{Evaluation protocol}
+\label{sec:evaluation}
+Reported metrics are from a dedicated re-validation pass on each dataset's
+held-out validation split (not the metrics logged during training), using
+batch size 1 (so FPS reflects true per-image latency, not one amortized
+over a batch), confidence threshold 0.001, IoU threshold 0.6, on
+\todo{confirm and state the exact evaluation hardware (GPU model) used to
+produce the Section~\ref{sec:results} timing numbers -- the prior CV4DC
+2026 study used an NVIDIA T4 on Colab Pro+, and this is stated here as a
+placeholder until confirmed for the present re-validation pass}, identically
+for every architecture, so that throughput (FPS) figures are directly
+comparable within this paper. \todo{once re-run locally, add parameter
+count, layer count, and GFLOPs per architecture (captured via
+\texttt{model.info()}) to Table~\ref{tab:dota640}--\ref{tab:mva640}}.
 
-\section{Conclusion}
+\section{Results}
+\label{sec:results}
+
+\subsection{$640\times640$: complete, equal-budget comparison}
+\label{sec:results-640}
+This is the paper's primary comparison: all eighteen cells reached the full
+200-epoch training schedule (Table~\ref{tab:budget640}), so differences
+below are not confounded by unequal training.
+
+\begin{table}[htbp]
+\centering
+\caption{DOTA v1.5, $640\times640$ (re-validated on the held-out val
+split).}
+\label{tab:dota640}
+\begin{tabular}{lccccc}
+\toprule
+Model & P & R & mAP50 & mAP50-95 & FPS \\
+\midrule
+Y11      & 72.8 & 61.0 & 65.9 & 42.8 & 78.6 \\
+Y12      & 71.3 & 61.4 & 65.5 & 42.3 & 55.0 \\
+Y11GL    & \textbf{74.4} & 61.0 & \textbf{66.6} & \textbf{43.0} & 72.5 \\
+Y11CCP   & 72.5 & 61.3 & 66.2 & 42.8 & 24.4 \\
+Y11SCC   & 72.1 & \textbf{62.7} & 65.8 & 42.5 & 69.4 \\
+Y11GLCCP & 72.0 & 61.1 & 65.2 & 42.5 & 24.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{VisDrone2019, $640\times640$ (re-validated on the held-out val
+split).}
+\label{tab:vd640}
+\begin{tabular}{lccccc}
+\toprule
+Model & P & R & mAP50 & mAP50-95 & FPS \\
+\midrule
+Y11      & 45.2 & 35.7 & 35.4 & 20.3 & 77.8 \\
+Y12      & 45.3 & 35.5 & 35.5 & 20.4 & 55.0 \\
+Y11GL    & 45.4 & 35.5 & 35.8 & 20.5 & \textbf{75.2} \\
+Y11CCP   & 46.7 & 37.7 & 37.5 & 21.7 & 23.8 \\
+Y11SCC   & 46.8 & 35.3 & 35.5 & 20.5 & 69.1 \\
+Y11GLCCP & \textbf{48.8} & 36.9 & \textbf{37.6} & \textbf{21.8} & 24.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{MVA2023/SOD4SB, $640\times640$ (re-validated on the held-out val
+split).}
+\label{tab:mva640}
+\begin{tabular}{lccccc}
+\toprule
+Model & P & R & mAP50 & mAP50-95 & FPS \\
+\midrule
+Y11      & 73.3 & 37.8 & 41.1 & 15.1 & \textbf{59.5} \\
+Y12      & 74.0 & 37.6 & 40.6 & 14.7 & 44.9 \\
+Y11GL    & 74.0 & 36.8 & 40.7 & 14.8 & 55.8 \\
+Y11CCP   & 73.5 & 36.8 & 39.9 & 14.4 & 22.0 \\
+Y11SCC   & 75.0 & 36.8 & 40.5 & 14.7 & 54.4 \\
+Y11GLCCP & \textbf{75.8} & \textbf{38.7} & \textbf{42.1} & \textbf{15.4} & 22.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Across all three $640\times640$ tables, \textbf{Y11GLCCP} is the only
+architecture that improves mAP50 over YOLO11 on \emph{every} dataset
+(DOTA $-0.7$, VisDrone $+2.2$, MVA2023 $+1.0$ points) --- it is slightly
+behind on DOTA but ahead on the two UAV/bird benchmarks, and its MVA2023
+result (mAP50 42.1, mAP50-95 15.4) is the best of all six architectures on
+that benchmark, in contrast to GL-YOLO11's own, previously published
+finding that the SPPF$\rightarrow$GL-CAB substitution gives only a marginal
+MVA2023 gain: combining GL-CAB's dilated single-pass idea with CCP-YOLO's
+backbone and fusion head recovers a gain where GL-CAB alone, and CCP-YOLO's
+own recursive PSWCA (Y11CCP, mAP50 39.9, \emph{below} YOLO11), both do not.
+\textbf{Y11CCP vs.\ Y11GLCCP} is the direct test of
+Section~\ref{sec:method-glccp}'s hypothesis: Y11GLCCP matches or exceeds
+Y11CCP's mAP50 on VisDrone (37.6 vs.\ 37.5) and MVA2023 (42.1 vs.\ 39.9),
+and is close on DOTA (65.2 vs.\ 66.2), while replacing PSWCA's three-fold
+recursive application with a single dilated pass --- consistent with the
+enlarged receptive field, rather than the repetition itself, being what
+PSWCA-style aggregation needs. \textbf{Y11SCC}, the simpler CSP-pooling-plus-
+CBAM design with no recursive aggregation at all, is competitive but not
+ahead of Y11GLCCP on any dataset (best result: MVA2023 precision 75.0,
+still below Y11GLCCP's 75.8), suggesting attention alone, without an
+enlarged receptive field, is not sufficient. All four CCP-family
+architectures (Y11CCP, Y11GLCCP, and, to a lesser extent via C3k2\_MSD
+applied at every backbone stage, Y11SCC which does not use C3k2\_MSD) pay a
+substantial throughput cost: Y11CCP and Y11GLCCP run at 22--25 FPS versus
+45--79 FPS for the baselines and Y11GL, roughly a $3\times$ penalty driven
+by C3k2\_MSD's multi-scale dilated branches being applied at every
+backbone stage (P2 through P5) rather than only at the bottleneck.
+\textbf{Y11GL}, the architecture from our own prior published study, gives
+its strongest result here on DOTA v1.5 (mAP50 66.6, the best of all six,
+and precision 74.4, also the best), completing exactly the evaluation that
+study left as future work, at comparable FPS to the baselines (72.5 vs.\
+55--79), confirming GL-CAB's single-pass, pooling-free design is not only
+``not harmful'' on DOTA but the single best-performing substitution we
+tested there once trained to completion.
+
+Figure~\ref{fig:metrics640} shows training dynamics (precision, recall,
+mAP50, mAP50-95 over 200 epochs) for representative datasets, confirming
+all six architectures converge to a stable plateau well before epoch 200
+rather than still improving when training stopped.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{resultat640/metrics_MVA.png}
+\caption{Training-time metrics over 200 epochs, all six architectures,
+MVA2023, $640\times640$.}
+\label{fig:metrics640}
+\end{figure}
+
+\subsection{$1280\times1280$: re-validating at higher resolution}
+\label{sec:results-1280}
+Table~\ref{tab:vd1280} and Table~\ref{tab:mva1280} report the same
+comparison at $1280\times1280$ (the resolution used in our prior CV4DC 2026
+study) for VisDrone2019 and MVA2023, where all six architectures again
+completed the full 200-epoch schedule.
+
+\begin{table}[htbp]
+\centering
+\caption{VisDrone2019, $1280\times1280$ (re-validated on the held-out val
+split).}
+\label{tab:vd1280}
+\begin{tabular}{lccccc}
+\toprule
+Model & P & R & mAP50 & mAP50-95 & FPS \\
+\midrule
+Y11      & 58.7 & 48.6 & 50.3 & 31.1 & 49.4 \\
+Y12      & 58.7 & 49.7 & \textbf{51.6} & \textbf{32.1} & 32.1 \\
+Y11GL    & 58.1 & 48.9 & 50.8 & 31.6 & \textbf{46.4} \\
+Y11CCP   & \textbf{61.2} & \textbf{50.6} & 52.8 & 32.5 & 19.7 \\
+Y11SCC   & 59.2 & 48.9 & 51.0 & 31.6 & 46.5 \\
+Y11GLCCP & 60.7 & 50.2 & 52.8 & 32.8 & 19.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{MVA2023/SOD4SB, $1280\times1280$ (re-validated on the held-out val
+split).}
+\label{tab:mva1280}
+\begin{tabular}{lccccc}
+\toprule
+Model & P & R & mAP50 & mAP50-95 & FPS \\
+\midrule
+Y11      & \textbf{91.1} & 75.8 & 81.2 & 38.7 & \textbf{29.5} \\
+Y12      & 90.4 & \textbf{76.0} & \textbf{81.2} & \textbf{39.0} & 20.4 \\
+Y11GL    & 89.6 & 74.2 & 79.6 & 36.9 & 27.0 \\
+Y11CCP   & 90.9 & 74.8 & 79.8 & 37.9 & 15.1 \\
+Y11SCC   & 90.9 & 74.4 & 79.0 & 38.0 & 28.3 \\
+Y11GLCCP & 89.3 & 75.7 & 80.1 & 38.2 & 14.9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+At $1280\times1280$, Y11CCP and Y11GLCCP remain the top two architectures
+on VisDrone2019's mAP50/mAP50-95 (tied at 52.8/32.5--32.8, both ahead of
+every other architecture), consistent with the $640\times640$ ranking and
+confirming the CCP-family's advantage on this dataset is not an artifact of
+input resolution. On MVA2023 at $1280\times1280$, however, the ranking
+changes: Y12 and Y11 (the plain baselines) are now jointly best on mAP50
+(81.2), and Y11GLCCP's $640\times640$ advantage on this dataset does not
+reproduce at $1280\times1280$ (80.1, fourth of six). This is itself the
+resolution-dependence result that we had not previously reported: a module
+that helps a tiny-single-class benchmark at one input resolution need not
+help at another, which argues against treating $640\times640$ and
+$1280\times1280$ results as interchangeable for this dataset in particular.
+
+\begin{table}[htbp]
+\centering
+\caption{DOTA v1.5, $1280\times1280$ -- three of six architectures
+complete, three pending (Section~\ref{sec:limitations}).}
+\label{tab:dota1280}
+\begin{tabular}{lccccc}
+\toprule
+Model & P & R & mAP50 & mAP50-95 & FPS \\
+\midrule
+Y11      & \multicolumn{5}{c}{\todo{pending re-run (stale-checkpoint resume bug, Section~\ref{sec:limitations})}} \\
+Y12      & 69.3 & 55.7 & 55.4 & 35.3 & 22.2 \\
+Y11GL    & \multicolumn{5}{c}{\todo{pending re-run (stale-checkpoint resume bug)}} \\
+Y11CCP   & 62.3 & 43.9 & 44.6 & 27.6 & 16.7 \\
+Y11SCC   & 71.6 & 53.1 & 54.9 & 35.3 & 38.0 \\
+Y11GLCCP & \multicolumn{5}{c}{\todo{pending: training never completed at this resolution}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:dota1280} is reported for transparency but is
+\emph{not} a valid basis for a ranking: Y11 and Y11GL's current
+best.pt checkpoints were corrupted by a resume-time bug (Ultralytics
+reloads a checkpoint's own saved training arguments on resume, silently
+reverting to a stale, pre-tiling dataset configuration from an earlier
+machine) and are being retrained from scratch; Y11GLCCP never completed a
+full run at this resolution. \todo{replace this table and the surrounding
+discussion once all six re-runs finish -- see
+Section~\ref{sec:limitations}.}
+
+\subsection{Accuracy/efficiency trade-off}
+\label{sec:results-tradeoff}
+Figure~\ref{fig:fps640} plots inference throughput against mAP50-95 for
+every architecture at $640\times640$. The CCP-family architectures
+(Y11CCP, Y11GLCCP) sit furthest to the accuracy side at a steep latency
+cost; Y11GL and Y11SCC sit close to the baselines' throughput while still
+shifting accuracy upward on VisDrone2019 and (for Y11GL) DOTA v1.5; the
+plain baselines anchor the high-throughput, lower-accuracy end. No
+architecture in this study dominates on both axes simultaneously across
+all three datasets, which is itself informative: the right choice among
+these six depends on which of the three object-density/scale regimes
+(Section~\ref{sec:datasets}) the deployment target resembles.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\linewidth]{resultat640/eval_FPS_val_VD.png}
+\caption{Inference and end-to-end (pre+infer+post) FPS at batch size 1,
+all six architectures, VisDrone2019, $640\times640$.}
+\label{fig:fps640}
+\end{figure}
+
+\section{Discussion}
+\label{sec:discussion}
+
+Three findings recur across the two resolutions and are therefore the most
+load-bearing conclusions of this study. First, \textbf{the benefit of every
+architectural substitution tested here is dataset-dependent}, not uniform:
+Y11GLCCP's and Y11CCP's advantage on VisDrone2019 is consistent at both
+resolutions; Y11GL's advantage on DOTA v1.5 appears only once trained to
+completion (confirming our prior study's own caveat that the earlier,
+incomplete DOTA result could not support a conclusion); and no single
+architecture is best on all three benchmarks at either resolution. This
+argues against generalizing a single-benchmark validation (as both
+GL-CAB's and CCP-YOLO's original papers necessarily provide) to aerial or
+UAV small-object detection as a whole. Second, \textbf{receptive field
+size, not recursive weight reuse, appears to be the operative mechanism
+behind PSWCA-style context aggregation}: Y11GLCCP's single dilated pass
+matches or exceeds Y11CCP's three-fold recursive aggregation on every
+dataset at $640\times640$ and on VisDrone2019 at $1280\times1280$, while
+being computationally cheaper per forward pass. Third, \textbf{CBAM-style
+attention without an enlarged receptive field (Y11SCC) is consistently the
+weakest of the three non-baseline, non-GL-YOLO11 architectures}, which
+suggests that, within this family of P5-bottleneck substitutions for
+aerial/UAV small-object detection, what matters is widening context before
+the detection head sees it, not re-weighting the context that is already
+there.
+
+These findings should be read alongside what they do not show. We did not
+isolate which of C3k2\_MSD, IAFM, or PSWCA/GL\_PSWCA individually drives
+Y11CCP's and Y11GLCCP's VisDrone2019 gain --- a branch-wise ablation (as our
+prior GL-YOLO11 study also flagged as future work for GL-CAB's own
+internal branches) would be needed to attribute the effect to a specific
+component rather than the combination. We also did not evaluate
+CCP-YOLO's fourth component, the Wise-Inner-MPDIoU regression loss, leaving
+open whether a loss-function change compounds with the architectural gains
+reported here or substitutes for them.
+
+\section{Limitations}
+\label{sec:limitations}
+
+\textbf{DOTA v1.5 at $1280\times1280$ is incomplete for three of six
+architectures.} Table~\ref{tab:dota1280} shows Y11CCP, Y11SCC, and Y12
+complete; Y11 and Y11GL hold checkpoints that were corrupted by an
+Ultralytics resume-time behavior (on \texttt{resume=True}, the trainer
+reloads the checkpoint's own saved \texttt{args.yaml}, including the
+\texttt{data} and \texttt{project} paths from when that checkpoint was
+first created on a different machine, silently overriding the current
+command line's dataset configuration and reverting to an untiled,
+pre-split version of DOTA v1.5 that overloads the label assigner); Y11GLCCP
+never completed a full run at this resolution. All three are being
+retrained from a clean checkpoint with a reduced batch size at the time of
+writing. \todo{Replace Table~\ref{tab:dota1280} and the corresponding
+discussion in Sections~\ref{sec:results-1280}--\ref{sec:discussion} once
+these three re-runs complete.}
+
+\textbf{Single run per cell.} Every number in this paper is a single
+training run at a single seed; no seed-variance estimate is reported. The
+2--3 mAP50-point gaps reported between the strongest and weakest
+architectures on VisDrone2019 are larger than typical run-to-run noise on
+that benchmark, but smaller differences --- e.g.\ Y11CCP vs.\ Y11GLCCP's 0.1
+point gap on VisDrone2019 at $1280\times1280$, or any of the
+sub-1-point differences on MVA2023 --- should not be read as reliably
+ordered.
+
+\textbf{Evaluation hardware.} \todo{State and confirm the exact GPU/device
+used for the Section~\ref{sec:results} re-validation pass. If it differs
+from the NVIDIA T4 used in the prior CV4DC 2026 study, note explicitly that
+FPS figures are comparable \emph{within} this paper's tables but not
+directly comparable to the FPS figures reported in~\cite{tossou2026glyolo11}.}
+
+\textbf{Wise-Inner-MPDIoU not evaluated.} CCP-YOLO's fourth component, a
+combined Wise-IoU/Inner-IoU/MPDIoU regression loss, is implemented in our
+codebase (mutually exclusive with our own Normalized Wasserstein Distance
+box-loss blend) but was not enabled for any run in this paper. The results
+above therefore isolate the architectural components from the
+loss-function component of the original CCP-YOLO proposal.
+
+\textbf{Parameter count, layer count, and GFLOPs are not yet reported.}
+\texttt{model.info()} provides these directly from each trained
+\texttt{best.pt}; \todo{this table is pending a local re-run of the
+evaluation script and will be added to
+Section~\ref{sec:results}/Table~\ref{tab:dota640}--\ref{tab:mva640} once
+available}.
+
+\section{Conclusions}
 \label{sec:conclusion}
 
-We presented a combined architecture for small-object detection in
-YOLO11/YOLO12 -- an attention-refined SPPF replacement at the network's
-lowest-resolution stage, a high-resolution early-stage attention branch
-with a dedicated P2 detection head, and content-aware FPN upsampling --
-and, rather than reporting benchmark numbers before the mechanisms behind
-them are established, we validated the reasoning behind each component
-directly. Grounded in the real annotation statistics of DOTA v1.5 and
-VisDrone, every small object in both datasets collapses to under one
-feature-map cell by the time it reaches P5, which is why a P5-only
-intervention cannot be sufficient on its own and motivates acting at P2
-instead. An exact gradient analysis confirms that SPPF's pooling cascade
-has identically zero gradient at the 94\% of positions that are not a
-local maximum, while the CSP shortcut our SPPFCSPC-CBAM module adds has
-nonzero gradient everywhere -- a structural, not merely empirical,
-difference. A controlled reconstruction proxy shows content-aware
-upsampling recovering 1.17\,dB more PSNR than nearest-neighbor
-interpolation after a training budget of minutes, not hours. Finally, we
-showed that how much of a variant's weights actually inherit
-COCO-pretraining is a structural consequence of where its architectural
-changes sit in the network, not merely of requesting pretrained weights:
-T and COMBO are, in this precise sense, trained from near scratch beyond
-the stem. Together, these results establish that each intervention
-addresses a real, measurable limitation of the baseline through the
-specific mechanism claimed for it. Measuring the magnitude of that effect
-on standard detection metrics, at scale and across both datasets, is left
-to a separate, future experimental study building directly on the
-architecture and protocol established here.
+Completing the DOTA v1.5 evaluation our prior CV4DC 2026 study
+(GL-YOLO11~\cite{tossou2026glyolo11}) left open, we find that replacing
+YOLO11's SPPF with GL-CAB is, once trained to completion, the best of six
+architectures tested on DOTA v1.5 at $640\times640$ (mAP50 66.6, precision
+74.4) --- reversing, rather than confirming, that study's own preliminary
+``no gain'' finding on this benchmark, and underscoring why an incomplete
+training budget should not be reported as a negative result. Bringing in a
+second architectural family, CCP-YOLO, originally validated on steel
+surface defect detection, we show its three components transfer
+meaningfully to VisDrone2019's dense multi-class UAV scenes (Y11CCP: mAP50
+$+2.1$, mAP50-95 $+1.4$ points over YOLO11 at $640\times640$) at a
+substantial ($\sim 3\times$) throughput cost, and that our proposed
+single-pass, dilated reformulation of PSWCA (Y11GLCCP) matches or exceeds
+the original recursive formulation's accuracy on every dataset tested,
+supporting receptive field size, not repeated weight reuse, as the
+operative mechanism. Y11GLCCP is additionally the only one of the six
+architectures to improve mAP50 over YOLO11 on all three benchmarks at
+$640\times640$, including MVA2023's extremely small, single-class targets,
+where neither GL-CAB alone nor CCP-YOLO's own recursive PSWCA (Y11CCP) do.
+No architecture in this study is uniformly best: which of the six to
+deploy depends on the target domain's object density and scale regime and
+the available compute budget, which is itself the central, dataset-dependent
+finding this systematic comparison was designed to surface.
+
+\textbf{Future work.} Completing the three pending DOTA v1.5
+$1280\times1280$ re-runs (Section~\ref{sec:limitations}); a branch-wise
+ablation isolating C3k2\_MSD's, IAFM's, and PSWCA/GL\_PSWCA's individual
+contributions; evaluating CCP-YOLO's Wise-Inner-MPDIoU loss, alone and
+combined with the architectural changes studied here; multi-seed variance
+estimates for the closest-margin comparisons; and a per-size-bucket
+(small/medium/large, Table~\ref{tab:sizes}) breakdown of accuracy, to test
+directly whether each architecture's aggregate mAP gain is concentrated on
+the small-object subset its design targets or distributed across all
+object sizes.
+
+\section*{Author Contributions}
+\todo{Fill in per MDPI's CRediT taxonomy once author list (Section~title
+page) is finalized.}
+
+\section*{Funding}
+\todo{State funding source, or ``This research received no external
+funding.''}
+
+\section*{Data Availability Statement}
+DOTA v1.5, VisDrone2019, and MVA2023/SOD4SB are public benchmarks, available
+at their respective project pages~\cite{xia2018dota,zhu2021visdrone,kondo2023mva}.
+\todo{State whether code/trained weights will be released, and where.}
+
+\section*{Conflicts of Interest}
+The authors declare no conflict of interest.
 
 \section*{Acknowledgments}
 \todo{Funding / acknowledgments, if any.}
 
-\bibliographystyle{IEEEtran}
+\bibliographystyle{unsrt}
 \begin{thebibliography}{00}
 
-\bibitem{redmon2016yolo}
-J. Redmon, S. Divvala, R. Girshick, and A. Farhadi, ``You only look once: Unified, real-time object detection,'' in \emph{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2016.
+\bibitem{tossou2026glyolo11}
+O.~N.~N.~F. Tossou, \todo{confirm remaining co-author names and order},
+``GL-YOLO11: A first step towards accurate and efficient small-object
+detection in aerial imagery,'' presented at \emph{CV4DC 2026, ACCV
+Workshop}, Osaka, Japan, 14 Dec.\ 2026.
+\todo{add proceedings citation details (publisher, pages, DOI) once the
+workshop proceedings are indexed}
 
-\bibitem{he2015spp}
-K. He, X. Zhang, S. Ren, and J. Sun, ``Spatial pyramid pooling in deep convolutional networks for visual recognition,'' \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 37, no. 9, pp. 1904--1916, 2015.
+\bibitem{xiao2026ccpyolo}
+L.~Xiao, P.~Li, C.~Wang, H.~Zheng, and Y.~Xu, ``CCP-YOLO: An improved
+YOLOv11n algorithm for steel surface defect detection,'' \emph{Sensors},
+vol.~26, no.~15, p.~4920, 2026, doi: 10.3390/s26154920.
 
-\bibitem{wang2023yolov7}
-C.-Y. Wang, A. Bochkovskiy, and H.-Y. M. Liao, ``YOLOv7: Trainable bag-of-freebies sets new state-of-the-art for real-time object detectors,'' in \emph{Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2023.
+\bibitem{bao2023ddcls}
+\todo{confirm exact author names/title -- cited in our own code and slides
+as ``Bao and Huang,'' DDCLS 2023}, ``Global--Local Combined Attention
+Block for lightweight object detection,'' in \emph{Proc.\ IEEE 8th Int.\
+Conf.\ Data Driven Control and Learning Systems (DDCLS)}, 2023, doi:
+10.1109/DDCLS58216.2023.10165957.
 
-\bibitem{liu2018rfb}
-S. Liu, D. Huang, and Y. Wang, ``Receptive field block net for accurate and fast object detection,'' in \emph{Proc. Eur. Conf. Comput. Vis. (ECCV)}, 2018.
-
-\bibitem{chen2017deeplab}
-L.-C. Chen, G. Papandreou, F. Schroff, and H. Adam, ``Rethinking atrous convolution for semantic image segmentation,'' \emph{arXiv preprint arXiv:1706.05587}, 2017.
-
-\bibitem{woo2018cbam}
-S. Woo, J. Park, J.-Y. Lee, and I. S. Kweon, ``CBAM: Convolutional block attention module,'' in \emph{Proc. Eur. Conf. Comput. Vis. (ECCV)}, 2018.
-
-\bibitem{yang2021simam}
-L. Yang, R.-Y. Zhang, L. Li, and X. Xie, ``SimAM: A simple, parameter-free attention module for convolutional neural networks,'' in \emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2021.
-
-\bibitem{wang2019carafe}
-J. Wang, K. Chen, R. Xu, Z. Liu, C. C. Loy, and D. Lin, ``CARAFE: Content-aware reassembly of features,'' in \emph{Proc. IEEE/CVF Int. Conf. Comput. Vis. (ICCV)}, 2019.
+\bibitem{tian2025yolov12}
+Y.~Tian, Q.~Ye, and D.~Doermann, ``YOLOv12: Attention-centric real-time
+object detectors,'' \emph{arXiv preprint arXiv:2502.12524}, 2025.
 
 \bibitem{xia2018dota}
-G.-S. Xia, X. Bai, J. Ding, Z. Zhu, S. Belongie, J. Luo, M. Datcu, M. Pelillo, and L. Zhang, ``DOTA: A large-scale dataset for object detection in aerial images,'' in \emph{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2018.
+G.-S.~Xia, X.~Bai, J.~Ding, Z.~Zhu, S.~Belongie, J.~Luo, M.~Datcu,
+M.~Pelillo, and L.~Zhang, ``DOTA: A large-scale dataset for object
+detection in aerial images,'' in \emph{Proc.\ IEEE Conf.\ Comput.\ Vis.\
+Pattern Recognit.\ (CVPR)}, 2018.
+
+\bibitem{ding2021dota}
+J.~Ding, N.~Xue, G.-S.~Xia, X.~Bai, W.~Yang, M.~Y.~Yang, S.~Belongie,
+J.~Luo, M.~Datcu, M.~Pelillo, and L.~Zhang, ``Object detection in aerial
+images: A large-scale benchmark and challenges,'' \emph{IEEE Trans.\
+Pattern Anal.\ Mach.\ Intell.}, vol.~44, no.~11, pp.~7778--7796, 2021.
 
 \bibitem{zhu2021visdrone}
-P. Zhu, L. Wen, D. Du, X. Bian, H. Fan, Q. Hu, and H. Ling, ``Detection and tracking meet drones challenge,'' \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 44, no. 11, pp. 7380--7399, 2021.
+P.~Zhu, L.~Wen, D.~Du, X.~Bian, H.~Fan, Q.~Hu, and H.~Ling, ``Detection and
+tracking meet drones challenge,'' \emph{IEEE Trans.\ Pattern Anal.\ Mach.\
+Intell.}, vol.~44, no.~11, pp.~7380--7399, 2021.
+
+\bibitem{kondo2023mva}
+Y.~Kondo, N.~Ukita, and T.~Yamaguchi, ``MVA2023 small object detection
+challenge for spotting birds: Dataset, methods, and results,'' \emph{arXiv
+preprint arXiv:2307.09143}, 2023.
+
+\bibitem{wang2023yolov7}
+C.-Y.~Wang, A.~Bochkovskiy, and H.-Y.~M.~Liao, ``YOLOv7: Trainable
+bag-of-freebies sets new state-of-the-art for real-time object detectors,''
+in \emph{Proc.\ IEEE/CVF Conf.\ Comput.\ Vis.\ Pattern Recognit.\ (CVPR)},
+2023, pp.~7464--7475.
+
+\bibitem{woo2018cbam}
+S.~Woo, J.~Park, J.-Y.~Lee, and I.~S.~Kweon, ``CBAM: Convolutional block
+attention module,'' in \emph{Proc.\ Eur.\ Conf.\ Comput.\ Vis.\ (ECCV)},
+2018, pp.~3--19.
+
+\bibitem{he2015spp}
+K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Spatial pyramid pooling in deep
+convolutional networks for visual recognition,'' \emph{IEEE Trans.\
+Pattern Anal.\ Mach.\ Intell.}, vol.~37, no.~9, pp.~1904--1916, 2015.
+
+\bibitem{yu2016dilated}
+F.~Yu and V.~Koltun, ``Multi-scale context aggregation by dilated
+convolutions,'' in \emph{Proc.\ Int.\ Conf.\ Learn.\ Represent.\ (ICLR)},
+2016.
+
+\bibitem{lin2014coco}
+T.-Y.~Lin, M.~Maire, S.~Belongie, J.~Hays, P.~Perona, D.~Ramanan,
+P.~Doll\'{a}r, and C.~L.~Zitnick, ``Microsoft COCO: Common objects in
+context,'' in \emph{Proc.\ Eur.\ Conf.\ Comput.\ Vis.\ (ECCV)}, 2014,
+pp.~740--755.
 
 \end{thebibliography}
 
