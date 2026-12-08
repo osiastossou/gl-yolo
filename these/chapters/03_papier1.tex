@@ -1,0 +1,282 @@
+Ce chapitre présente la première contribution de cette thèse (C1), publiée
+sous la référence~\cite{tossou2026pestbird} : une comparaison empirique de
+trois détecteurs d'objets -- YOLOv8, Faster R-CNN et C3Det -- pour la
+détection d'oiseaux ravageurs, menée sur trois configurations de
+résolution construites spécifiquement pour isoler l'effet de la taille
+apparente de la cible. Le chapitre~\ref{chap:etat-art} a déjà situé ce
+travail par rapport à la littérature de lutte contre les oiseaux
+ravageurs (section~\ref{sec:art-oiseaux}) et par rapport aux trois
+architectures comparées elles-mêmes
+(sections~\ref{sec:art-detecteurs}--\ref{sec:art-petits-objets}) ; ce
+chapitre ne reprend donc ces éléments que brièvement, et se concentre sur
+les données, le protocole expérimental et les résultats propres à cette
+contribution.
+
+\section{Motivation et questions posées}
+\label{sec:p1-motivation}
+
+Comme introduit au chapitre~\ref{chap:intro}, les oiseaux ravageurs
+causent des pertes économiques substantielles à l'agriculture, y compris
+dans le contexte local qui a motivé cette thèse (environ 4,7 milliards de
+FCFA par an au Sénégal entre 2003 et 2007~\cite{demey2012ricebirds}, et
+2\,194 déclarations de dégâts en Suède entre 2000 et
+2015~\cite{montras2019cropdamage}). Les méthodes traditionnelles de
+dissuasion et de suivi -- épouvantails, répulsifs, points d'écoute,
+enregistrement sonore autonome -- souffrent des limites détaillées en
+section~\ref{sec:art-oiseaux} : coût en présence humaine, dégradation de
+l'efficacité dans le temps, ou restriction aux espèces vocalement
+actives. Diakhaby et al.~\cite{diakhaby2022pestbirds}, un travail
+antérieur mené dans le même groupe de recherche, avaient déjà établi
+qu'un détecteur de la famille YOLO (YOLOv4 pré-entraîné) pouvait
+atteindre un mAP de 96\,\% sur un jeu de données réel d'oiseaux
+ravageurs -- mais sur des images dont la résolution et la distance de
+prise de vue n'étaient pas spécifiquement contrôlées. Cette contribution
+part de ce constat et pose une question que ce travail antérieur
+laissait ouverte : \emph{la taille apparente de l'oiseau dans l'image
+change-t-elle lequel, d'un détecteur générique ou d'un détecteur
+spécialisé pour les petits objets, est le plus adapté à la détection
+d'oiseaux ravageurs ?} Pour y répondre, nous comparons un détecteur
+générique à un seul passage (YOLOv8), un détecteur générique à deux
+étages (Faster R-CNN) et un détecteur spécialisé pour les objets
+minuscules (C3Det~\cite{lee2022c3det}) sur trois configurations de
+résolution contrôlées.
+
+\section{Données}
+\label{sec:p1-donnees}
+
+Trois jeux de données ont été constitués pour cette étude, chacun
+couvrant une variété d'espèces d'oiseaux (ravageurs et non ravageurs, de
+grande et de petite taille).
+
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{D1} contient 2\,631 images d'oiseaux à haute résolution
+(1\,338 images d'oiseaux ravageurs, 1\,293 d'oiseaux non ravageurs),
+collectées par extraction automatisée du web (Beautiful Soup) et annotées
+manuellement.
+\item \textbf{D2} comprend 2\,631 images d'oiseaux à basse résolution
+(même répartition ravageur/non ravageur que D1), conçues spécifiquement
+pour tester la capacité des modèles à détecter des objets de petite
+taille apparente -- la difficulté centrale identifiée au
+chapitre~\ref{chap:intro}.
+\item \textbf{D3} est la fusion de D1 et D2, soit 5\,262 images mixtes,
+utilisée pour évaluer les modèles dans un scénario plus réaliste où les
+deux régimes de taille coexistent.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.46\linewidth}
+\includegraphics[width=\linewidth]{img/paper1/fig_d1_examples.png}
+\caption{D1 (haute résolution)}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.46\linewidth}
+\includegraphics[width=\linewidth]{img/paper1/fig_d2_examples.png}
+\caption{D2 (basse résolution)}
+\end{subfigure}
+\caption{Exemples d'images des jeux de données D1 et D2. La même espèce
+peut occuper une fraction substantielle de l'image (D1) ou se réduire à
+quelques pixels à peine distinguables du fond (D2) -- exactement le
+contraste de taille apparente que cette contribution cherche à isoler.}
+\label{fig:p1-datasets}
+\end{figure}
+
+\textbf{Prétraitement.} Les images non pertinentes ou de mauvaise
+qualité (floues, trop sombres) ont été écartées, les doublons éliminés
+pour éviter le surapprentissage, et l'ensemble des images redimensionnées
+à une résolution uniforme de $416\times416$ pixels. Chaque image a enfin
+été annotée manuellement par boîte englobante et étiquette de classe
+(oiseau ravageur ou non ravageur).
+
+\section{Modèles comparés}
+\label{sec:p1-modeles}
+
+Les trois détecteurs comparés ont déjà été introduits du point de vue de
+leur principe architectural au chapitre~\ref{chap:etat-art}
+(section~\ref{sec:art-detecteurs} pour YOLOv8 et Faster R-CNN,
+section~\ref{sec:art-oiseaux-dl} pour leur usage en détection
+d'oiseaux). On en rappelle ici uniquement le rôle attendu dans cette
+comparaison. \textbf{YOLOv8}~\cite{jocher2023ultralytics}, détecteur
+générique à un seul passage construit sur un squelette CSPDarknet53 et le
+module C2f, est attendu rapide et précis sur des objets de taille
+usuelle, mais potentiellement moins robuste sur de très petits objets du
+fait des réductions de résolution successives de son squelette.
+\textbf{Faster R-CNN}~\cite{ren2017fasterrcnn}, détecteur générique à deux
+étages, sert de point de comparaison plus coûteux en calcul mais en
+principe plus précis grâce à son étape explicite de proposition de
+régions. \textbf{C3Det}~\cite{lee2022c3det}, cadre spécialisé pour la
+détection multi-classe d'objets minuscules (introduit en
+section~\ref{sec:art-detecteurs}), sert de référence haute pour la
+détection de petits objets, au prix d'un coût de calcul plus élevé et de
+l'absence de garantie de fonctionnement en temps réel.
+
+\section{Protocole expérimental}
+\label{sec:p1-protocole}
+
+Les expériences ont été menées sur l'environnement cloud Google Colab, à
+l'aide des bibliothèques Python OpenCV, NumPy, TensorFlow et PyTorch.
+Chaque jeu de données (D1, D2, D3) a été partitionné en 80\,\%
+entraînement, 10\,\% validation et 10\,\% test. Les métriques retenues
+sont la précision, le rappel, le score F1 et le mAP (à IoU\,=\,50 et à
+IoU\,=\,50:95), calculées séparément pour chacun des trois modèles sur
+chacun des trois jeux de données.
+
+\section{Résultats}
+\label{sec:p1-resultats}
+
+\subsection{D1 : images à haute résolution}
+
+\begin{table}[htbp]
+\centering
+\caption{Résultats sur D1 (haute résolution).}
+\label{tab:p1-d1}
+\small
+\begin{tabular}{lccc}
+\toprule
+Métrique & YOLOv8 & Faster R-CNN & C3Det \\
+\midrule
+Précision   & \textbf{0,9615} & 0,90 & 0,88 \\
+mAP@50      & \textbf{0,9907} & 0,80 & 0,78 \\
+mAP@50:95   & \textbf{0,8661} & 0,70 & 0,68 \\
+Score F1    & \textbf{0,9651} & 0,85 & 0,83 \\
+Rappel      & \textbf{0,9688} & 0,82 & 0,80 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\linewidth]{img/paper1/fig_results_d1.png}
+\caption{Comparaison des trois modèles sur D1.}
+\label{fig:p1-results-d1}
+\end{figure}
+
+Sur D1, YOLOv8 domine nettement les deux autres modèles sur l'ensemble
+des métriques, avec un taux de faux positifs de seulement 3,85\,\% et un
+rappel de 96,88\,\%. Faster R-CNN obtient des résultats corrects mais
+inférieurs, avec une chute marquée du mAP à IoU strict (50:95 : 70\,\%
+contre 80\,\% à IoU\,=\,50), révélant des difficultés de localisation
+fine. C3Det, pourtant conçu pour les petits objets, est ici le moins
+performant des trois -- cohérent avec le fait que D1 ne pose pas le
+problème pour lequel C3Det a été spécifiquement conçu.
+
+\subsection{D2 : images à basse résolution}
+
+\begin{table}[htbp]
+\centering
+\caption{Résultats sur D2 (basse résolution).}
+\label{tab:p1-d2}
+\small
+\begin{tabular}{lccc}
+\toprule
+Métrique & YOLOv8 & Faster R-CNN & C3Det \\
+\midrule
+Précision   & 0,7365 & 0,5210 & \textbf{0,9748} \\
+mAP@50      & 0,7373 & 0,6572 & \textbf{0,9840} \\
+mAP@50:95   & 0,6290 & 0,7000 & \textbf{0,8425} \\
+Score F1    & 0,7356 & 0,4758 & \textbf{0,9553} \\
+Rappel      & 0,7347 & 0,4974 & \textbf{0,9370} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\linewidth]{img/paper1/fig_results_d2.png}
+\caption{Comparaison des trois modèles sur D2.}
+\label{fig:p1-results-d2}
+\end{figure}
+
+Le classement observé sur D1 s'inverse presque totalement sur D2 : C3Det
+devient le modèle le plus performant sur toutes les métriques, avec une
+précision de 97,48\,\% et un rappel de 93,70\,\%, loin devant YOLOv8
+(73,65\,\% / 73,47\,\%) et Faster R-CNN, qui s'effondre à une précision de
+52,10\,\%. C'est précisément ce renversement -- un détecteur générique
+performant sur D1 mais nettement moins robuste sur D2, et un détecteur
+spécialisé pour les petits objets qui inverse ce résultat -- qui
+constitue l'observation empirique centrale de cette contribution.
+
+\subsection{D3 : configuration mixte}
+
+\begin{table}[htbp]
+\centering
+\caption{Résultats sur D3 (configuration mixte).}
+\label{tab:p1-d3}
+\small
+\begin{tabular}{lccc}
+\toprule
+Métrique & YOLOv8 & Faster R-CNN & C3Det \\
+\midrule
+Précision   & 0,8490 & 0,7105 & \textbf{0,9274} \\
+mAP@50      & \textbf{0,8639} & 0,7286 & 0,8810 \\
+mAP@50:95   & 0,7476 & 0,70 & \textbf{0,7603} \\
+Score F1    & 0,8504 & 0,6629 & \textbf{0,8942} \\
+Rappel      & 0,8517 & 0,6587 & \textbf{0,8685} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\linewidth]{img/paper1/fig_results_d3.png}
+\caption{Comparaison des trois modèles sur D3.}
+\label{fig:p1-results-d3}
+\end{figure}
+
+Sur la configuration mixte, C3Det obtient le meilleur score sur les cinq
+métriques retenues (précision 92,74\,\%, mAP@50 88,10\,\%, mAP@50:95
+76,03\,\%, score F1 89,42\,\%, rappel 86,85\,\%), mais l'écart avec
+YOLOv8 se resserre nettement par rapport à D2 : les deux modèles restent
+proches sur le mAP@50 (88,10\,\% contre 86,39\,\%) et sur le mAP@50:95
+(76,03\,\% contre 74,76\,\%), signe que la coexistence d'oiseaux de
+grande et de petite taille apparente dans une même image profite moins à
+C3Det que la configuration D2, exclusivement composée de petits objets.
+Faster R-CNN demeure le modèle le moins performant des trois sur
+l'ensemble des trois configurations.
+
+\subsection{Synthèse des résultats}
+
+YOLOv8 excelle sur des oiseaux de grande taille apparente (D1) grâce à sa
+rapidité et à son efficacité, mais sa performance se dégrade sensiblement
+quand la taille apparente diminue (D2). C3Det, à l'inverse, est
+spécifiquement supérieur sur les petits objets (D2), au prix d'un coût de
+calcul plus élevé. Faster R-CNN, malgré son coût de calcul important,
+n'obtient le meilleur résultat sur aucune des trois configurations. Ce
+contraste entre YOLOv8 (rapide, performant sur objets de taille usuelle)
+et C3Det (plus coûteux, performant sur petits objets) est la donnée
+empirique qui structure directement la suite de cette thèse.
+
+\section{Limites de l'étude}
+\label{sec:p1-limites}
+
+La performance des modèles dépend fortement de la qualité et de la
+cohérence de l'annotation des données d'entraînement ; des jeux de
+données incohérents ou mal annotés limitent la capacité de
+généralisation à d'autres contextes agricoles. Le coût de calcul plus
+élevé de C3Det peut en outre limiter son usage dans des environnements à
+ressources limitées, comme les exploitations rurales visées par
+l'application finale de cette thèse (chapitre~\ref{chap:intro}). Enfin,
+même C3Det rencontre des difficultés à identifier des oiseaux très
+éloignés ou partiellement masqués par l'environnement -- une limite qui
+anticipe directement le verrou technique au cœur des
+chapitres~\ref{chap:papier2} et~\ref{chap:papier3}.
+
+\section{Synthèse et transition}
+\label{sec:p1-synthese}
+
+Cette contribution établit empiriquement ce que
+l'introduction~(chapitre~\ref{chap:intro}) formulait comme hypothèse :
+la taille apparente de la cible, et non la seule présence d'un oiseau
+ravageur dans l'image, détermine quel détecteur est le plus adapté. Un
+détecteur générique rapide (YOLOv8) ne suffit pas dès que la cible
+devient petite, et un détecteur spécialisé pour les petits objets
+(C3Det), bien que plus précis dans ce régime, reste trop coûteux en
+calcul pour un déploiement temps réel sur du matériel contraint.
+Plutôt que de choisir entre ces deux extrêmes, les contributions
+suivantes de cette thèse cherchent une troisième voie : conserver la
+topologie et le coût de calcul d'un détecteur temps réel générique
+(YOLO11) tout en lui apportant, au goulot d'étranglement de son
+squelette, un mécanisme d'agrégation de contexte ciblé spécifiquement sur
+la perte d'information propre aux petits objets. Le
+chapitre~\ref{chap:papier2} présente la première de ces architectures,
+GL-YOLO11.
