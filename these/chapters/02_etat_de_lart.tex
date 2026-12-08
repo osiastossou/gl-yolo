@@ -2,13 +2,20 @@ Ce chapitre situe les trois contributions de la thèse par rapport à la
 littérature existante, en suivant le même fil conducteur que
 l'introduction générale : des méthodes de lutte contre les oiseaux
 ravageurs (section~\ref{sec:art-oiseaux}) à l'évolution des architectures
-de détection d'objets (section~\ref{sec:art-detecteurs}), puis aux
-mécanismes d'agrégation de contexte spécifiquement mobilisés pour la
-détection de petits objets (section~\ref{sec:art-petits-objets}) et aux
-bancs d'essai aériens et UAV sur lesquels ces mécanismes sont évalués dans
-cette thèse (section~\ref{sec:art-bancs}). La section~\ref{sec:art-synthese}
-synthétise les manques identifiés dans cette littérature et positionne
-explicitement les trois contributions par rapport à eux.
+de détection d'objets, dont YOLO11 -- le socle commun des six
+architectures comparées dans cette thèse -- est l'aboutissement le plus
+récent (section~\ref{sec:art-detecteurs}), puis aux mécanismes
+d'agrégation de contexte, de fusion multi-échelle et d'attention
+spécifiquement mobilisés pour la détection de petits objets
+(section~\ref{sec:art-petits-objets}). La
+section~\ref{sec:art-aerien} resserre ensuite cette discussion sur ce qui
+rend la détection de petits objets \emph{en imagerie aérienne et UAV}
+spécifiquement difficile, au-delà du cas général, avant que la
+section~\ref{sec:art-bancs} ne présente les bancs d'essai sur lesquels
+cette thèse évalue ses contributions. La section~\ref{sec:art-synthese}
+synthétise enfin les manques identifiés dans l'ensemble de cette
+littérature et positionne explicitement les trois contributions par
+rapport à eux.
 
 \section{Lutte contre les oiseaux ravageurs : des méthodes traditionnelles à la vision par ordinateur}
 \label{sec:art-oiseaux}
@@ -120,24 +127,42 @@ en conservant la vitesse des détecteurs à un seul passage. YOLO (\emph{You
 Only Look Once})~\cite{redmon2016yolo} formule la détection comme un
 problème de régression unique sur l'ensemble de l'image, ce qui en fait,
 depuis sa première version, l'architecture de référence pour la
-détection en temps réel.
+détection en temps réel. Une troisième famille, plus récente, reformule
+la détection comme un problème ensembliste résolu par un transformeur :
+DETR~\cite{carion2020detr} supprime entièrement les ancres prédéfinies et
+l'étape de suppression non maximale, au prix d'un temps d'entraînement
+nettement plus long et d'une convergence plus lente sur les petits objets
+en particulier. Cette troisième voie n'est pas retenue dans cette thèse :
+sa latence d'inférence et son coût d'entraînement restent mal adaptés à
+la contrainte de déploiement en temps réel sur du matériel contraint
+identifiée au chapitre~\ref{chap:intro}, qui oriente plutôt ce travail
+vers la famille YOLO.
 
 \subsection{L'évolution de la famille YOLO}
 \label{sec:art-yolo-evolution}
 
-La famille YOLO a connu une évolution rapide. YOLOv4~\cite{bochkovskiy2020yolov4}
+La famille YOLO a connu une évolution rapide, chaque version reprenant
+l'idée centrale d'une régression unique mais révisant successivement le
+squelette, la tête de détection, ou la fonction de perte. YOLOv3~\cite{redmon2018yolov3}
+introduit des prédictions à trois échelles de carte de caractéristiques
+différentes, une première réponse architecturale directe au problème des
+objets de taille variable au sein d'une même image. YOLOv4~\cite{bochkovskiy2020yolov4}
 introduit un ensemble de techniques d'entraînement et d'architecture
 (CSPDarknet53, agrégation de chemins) visant à maximiser la précision
 sans sacrifier la vitesse d'inférence sur un matériel grand public.
 YOLOv5, développé par Ultralytics, ne fait l'objet d'aucune publication
 scientifique formelle mais est documenté et maintenu publiquement
 sur GitHub~\cite{jocher2023ultralytics} ; il popularise une implémentation
-en PyTorch facilement déployable. YOLOv7~\cite{wang2023yolov7} introduit
-notamment le bloc SPPCSPC, qui combine le principe de regroupement spatial
-pyramidal (SPP) à une connexion partielle inter-étapes (CSP) -- un bloc
-directement réutilisé dans la contribution Y11SCC de cette thèse
-(chapitre~\ref{chap:papier3}). YOLO11 (Ultralytics) et
-YOLO12~\cite{tian2025yolov12} constituent les deux versions les plus
+en PyTorch facilement déployable. YOLOX~\cite{ge2021yolox} s'écarte de la
+lignée Darknet en supprimant les ancres prédéfinies (conception
+\emph{anchor-free}) et en découplant la branche de classification de
+celle de régression des boîtes dans la tête de détection, deux choix
+repris depuis par plusieurs versions ultérieures de la famille. YOLOv7~\cite{wang2023yolov7}
+introduit notamment le bloc SPPCSPC, qui combine le principe de
+regroupement spatial pyramidal (SPP) à une connexion partielle
+inter-étapes (CSP) -- un bloc directement réutilisé dans la contribution
+Y11SCC de cette thèse (chapitre~\ref{chap:papier3}). YOLO11 (Ultralytics)
+et YOLO12~\cite{tian2025yolov12} constituent les deux versions les plus
 récentes de la famille utilisées comme référence dans cette thèse ; YOLO12
 remplace notamment les blocs convolutifs du squelette par une conception
 centrée sur l'attention (R-ELAN, attention par zones), à budget de
@@ -150,6 +175,36 @@ combinée à un réseau de fusion de caractéristiques bidirectionnel
 d'architectures, se concentrant sur les variantes dérivées de YOLO11, qui
 restent la référence dominante pour le déploiement temps réel en
 imagerie aérienne et UAV.
+
+\subsection{L'architecture YOLO11, socle commun des six architectures comparées}
+\label{sec:art-yolo11-detail}
+
+Parce que les six architectures comparées dans cette thèse
+(chapitre~\ref{chap:papier3}) ne diffèrent de YOLO11 que par un nombre
+restreint de blocs, il est utile de détailler ici la structure que ces
+contributions modifient. YOLO11 s'organise en trois parties. Le
+\textbf{squelette} (\emph{backbone}) réduit progressivement la résolution
+spatiale de l'image d'entrée à travers une suite de convolutions et de
+blocs C3k2 -- une évolution du bloc C2f de YOLOv8 lui-même dérivé du
+principe CSP~\cite{wang2020cspnet} --, produisant des cartes de
+caractéristiques à trois profondeurs (P3, P4, P5) de résolution
+décroissante mais de richesse sémantique croissante. Le \textbf{cou}
+(\emph{neck}) fusionne ces trois niveaux par un chemin descendant puis
+ascendant inspiré de FPN~\cite{lin2017fpn} et PANet~\cite{liu2018panet}
+(détaillés en section~\ref{sec:art-petits-objets}) : chaque fusion est
+réalisée par une simple concaténation de canaux, exactement le point que
+remplace IAFM dans les contributions C3 de cette thèse. Juste avant le
+cou, au goulot d'étranglement P5 -- la carte de caractéristiques la plus
+réduite spatialement et donc la plus exposée à la perte d'information
+relative aux petits objets --, YOLO11 place successivement SPPF puis
+C2PSA, un bloc d'attention par zones (\emph{area attention}) qui raffine
+les caractéristiques avant qu'elles ne soient transmises au cou. C'est
+précisément entre SPPF et C2PSA que s'insèrent GL-CAB, SPPFCSPC\_CBAM et
+GL\_PSWCA dans les contributions de cette thèse : ces trois substitutions
+laissent C2PSA et le reste du réseau inchangés, de sorte que toute
+variation de performance observée est attribuable au seul module
+remplacé. Enfin, la \textbf{tête} (\emph{head}) prédit, à chacune des
+trois résolutions P3/P4/P5, les boîtes englobantes et les classes.
 
 \subsection{Détecteurs spécialisés pour les petits objets}
 
@@ -185,6 +240,20 @@ des bancs d'essai considérés (section~\ref{sec:art-bancs}). Cette
 difficulté a motivé plusieurs lignées de mécanismes visant à enrichir le
 contexte disponible pour la tête de détection avant que l'information
 relative aux petits objets ne soit davantage dégradée.
+
+\textbf{Fusion multi-échelle.} Un petit objet qui a disparu d'une carte de
+caractéristiques profonde (P5) peut encore être présent dans une carte
+plus superficielle (P3), de résolution spatiale plus fine mais de
+richesse sémantique moindre. FPN~\cite{lin2017fpn} exploite cette
+complémentarité par un chemin descendant qui réinjecte l'information
+sémantique des niveaux profonds vers les niveaux superficiels avant
+détection. PANet~\cite{liu2018panet} ajoute un second chemin, ascendant
+cette fois, raccourcissant le trajet que l'information de localisation
+précise des niveaux superficiels doit parcourir pour atteindre les
+niveaux profonds -- c'est cette structure à double chemin que le cou de
+YOLO11 reprend (section~\ref{sec:art-yolo11-detail}), et que les points de
+fusion (concaténation) qu'elle utilise rendent directement modifiables,
+comme le fait IAFM dans CCP-YOLO.
 
 \textbf{Regroupement spatial pyramidal.} SPP (\emph{Spatial Pyramid
 Pooling})~\cite{he2015spp} agrège le contexte à plusieurs échelles par des
@@ -266,6 +335,72 @@ introduit également GL\_PSWCA comme reformulation à passage unique de
 PSWCA, directement inspirée du principe de séparation global/local de
 GL-CAB mais appliquée à l'intérieur du rôle structurel de PSWCA plutôt
 que comme substitution directe de ce dernier.
+
+\section{Ce qui distingue la détection de petits objets en imagerie aérienne et UAV}
+\label{sec:art-aerien}
+
+Les mécanismes recensés en section~\ref{sec:art-petits-objets} répondent à
+un problème de détection de petits objets posé en des termes génériques,
+indépendants du domaine d'image considéré. L'imagerie aérienne et UAV --
+le domaine commun aux trois contributions de cette thèse -- ajoute
+cependant trois difficultés spécifiques qui ne se posent pas, ou
+beaucoup moins, dans les images au sol dont est tirée la majorité de la
+littérature discutée plus haut.
+
+\textbf{Des images trop grandes pour un réseau de détection.} Une image
+satellite ou aérienne brute atteint couramment plusieurs milliers de
+pixels de côté, bien au-delà de la résolution d'entrée d'un détecteur
+comme YOLO11. La traiter telle quelle en la redimensionnant directement
+réduirait un objet déjà petit à une poignée de pixels, voire moins d'un
+pixel ; la pratique standard, reprise dans le protocole expérimental du
+chapitre~\ref{chap:papier3} pour DOTA v1.5, consiste au contraire à
+découper l'image en tuiles qui se recouvrent partiellement, préservant
+ainsi la taille apparente des objets au prix d'instances dupliquées aux
+bords de tuiles.
+
+\textbf{Des objets orientés plutôt qu'axés sur les axes de l'image.} Vu
+depuis le sol, un véhicule ou un piéton a une orientation relativement
+contrainte par la gravité et le point de vue de la caméra ; vu du dessus,
+un même objet peut apparaître sous n'importe quel angle dans le plan de
+l'image. Les boîtes englobantes alignées sur les axes, standard en
+détection générique, deviennent alors imprécises : une boîte axée sur les
+axes autour d'un objet allongé orienté en diagonale inclut une proportion
+importante de fond. Oriented R-CNN~\cite{xie2021orientedrcnn} répond à ce
+problème en générant directement des propositions de régions orientées,
+à un coût de calcul additionnel minime par rapport à un détecteur à
+boîtes axées sur les axes. DOTA v1.5, l'un des trois bancs d'essai de
+cette thèse, annote précisément ses objets par des boîtes orientées
+(section~\ref{sec:art-bancs}) ; les six architectures comparées au
+chapitre~\ref{chap:papier3} conservent cependant la sortie à boîtes
+axées sur les axes de YOLO11, de sorte que la comparaison porte sur le
+mécanisme d'agrégation de contexte au goulot d'étranglement plutôt que
+sur la représentation géométrique des boîtes elle-même -- une limite
+assumée du périmètre de cette thèse, discutée au
+chapitre~\ref{chap:conclusion}.
+
+\textbf{Un déséquilibre d'échelle entre pré-entraînement et domaine
+cible.} Les poids pré-entraînés couramment utilisés pour initialiser un
+détecteur (sur ImageNet ou COCO) proviennent de jeux de données où les
+objets occupent une fraction substantielle de l'image ; transférés tels
+quels à un domaine où la cible occupe une fraction bien plus faible de
+l'image, ce déséquilibre d'échelle peut limiter le bénéfice du
+pré-entraînement. Yu et al.~\cite{yu2020tinyperson} documentent ce
+problème sur leur banc d'essai TinyPerson et proposent \emph{Scale
+Match}, une procédure qui réharmonise la distribution d'échelles du jeu
+de données de pré-entraînement avec celle du jeu de données cible avant
+l'entraînement. Kisantal et al.~\cite{kisantal2019augmentation} abordent
+un problème connexe -- la rareté des petits objets dans les jeux
+d'entraînement standard -- par une stratégie de suréchantillonnage,
+copiant et recollant les instances de petits objets à plusieurs endroits
+de l'image durant l'entraînement pour en augmenter artificiellement la
+fréquence. Cette thèse ne modifie pas la procédure de pré-entraînement ni
+la stratégie d'augmentation de données (chapitre~\ref{chap:papier3},
+protocole d'entraînement) : le poids pré-entraîné COCO de YOLO11n est
+utilisé identiquement par les six architectures comparées, de sorte
+qu'un éventuel déséquilibre d'échelle affecte toutes les architectures de
+façon égale et ne peut donc pas expliquer les différences observées entre
+elles -- mais il reste un levier d'amélioration non exploré, explicitement
+identifié comme travail futur au chapitre~\ref{chap:conclusion}.
 
 \section{Bancs d'essai aériens et UAV pour la détection de petits objets}
 \label{sec:art-bancs}
