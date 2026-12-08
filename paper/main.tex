@@ -742,7 +742,7 @@ between runs within a given dataset; no architecture uses Wise-Inner-MPDIoU
 or our Normalized Wasserstein Distance box-loss variant in the results
 reported here, so the box-regression loss is the same CIoU-based term for
 all six. Every one of the eighteen (architecture, dataset) cells completed
-the full 200-epoch schedule (Table~\ref{tab:budget640}), so this is an
+the full 200-epoch schedule, so this is an
 equal-budget comparison with no confound from early stopping or
 interrupted training -- unlike our prior CV4DC 2026 study, where YOLO11 and
 YOLO12 did not reach a matched budget on every dataset. A parallel
@@ -751,25 +751,6 @@ progress on a subset of these architecture/dataset cells but is not yet
 complete for all six architectures on every dataset; we report only the
 complete, equal-budget $640\times640$ comparison in this paper and leave
 $1280\times1280$ to future work (Section~\ref{sec:conclusion}).
-
-\begin{table}[htbp]
-\centering
-\caption{Training budget actually completed at $640\times640$ -- every
-cell reached the full 200-epoch schedule.}
-\label{tab:budget640}
-\begin{tabular}{lccc}
-\toprule
-Model & DOTA v1.5 & VisDrone2019 & MVA2023 \\
-\midrule
-Y11      & 200/200 & 200/200 & 200/200 \\
-Y12      & 200/200 & 200/200 & 200/200 \\
-Y11GL    & 200/200 & 200/200 & 200/200 \\
-Y11CCP   & 200/200 & 200/200 & 200/200 \\
-Y11SCC   & 200/200 & 200/200 & 200/200 \\
-Y11GLCCP & 200/200 & 200/200 & 200/200 \\
-\bottomrule
-\end{tabular}
-\end{table}
 
 \subsection{Evaluation protocol}
 \label{sec:evaluation}
@@ -793,7 +774,7 @@ count, layer count, and GFLOPs per architecture (captured via
 \subsection{$640\times640$: complete, equal-budget comparison}
 \label{sec:results-640}
 This is the paper's primary comparison: all eighteen cells reached the full
-200-epoch training schedule (Table~\ref{tab:budget640}), so differences
+200-epoch training schedule, so differences
 below are not confounded by unequal training.
 
 \begin{table}[htbp]
@@ -926,8 +907,7 @@ architectures, $640\times640$, across the three datasets.}
 
 Figure~\ref{fig:metrics640} shows the training-time precision, recall,
 mAP50 and mAP50-95 curves over the full 200-epoch schedule, confirming
-directly (rather than only via the completed-epoch count in
-Table~\ref{tab:budget640}) that every architecture reaches a stable
+directly that every architecture reaches a stable
 plateau well before epoch 200 on all three datasets, rather than still
 improving when training stopped -- a prerequisite for reading the final-epoch
 numbers in Tables~\ref{tab:dota640}--\ref{tab:mva640} as converged results
