@@ -215,9 +215,11 @@ successives -- plutôt qu'en changeant entièrement de famille de modèle ?
 Cette question est posée au chapitre~\ref{chap:papier2}, où le bloc
 SPPF de YOLO11 est remplacé par un mécanisme d'agrégation de contexte
 global-local (GL-CAB). La réponse y est nuancée : un gain net est observé
-sur VisDrone2019, marginal sur MVA2023/SOD4SB, et l'évaluation sur DOTA
-v1.5 y reste incomplète -- une limite explicitement assumée, qui ouvre
-directement la question suivante.
+sur VisDrone2019, marginal sur MVA2023/SOD4SB, et une expérience
+préliminaire sur DOTA v1.5, menée sous le même protocole, ne montre aucun
+gain (mAP@50:95 strictement identique à YOLO11) -- un résultat négatif
+qui indique que le bénéfice de la substitution dépend du jeu de données,
+et qui ouvre directement la question suivante.
 
 \item[Q3 -- Ce gain se généralise-t-il, et par quel mécanisme ?] Le gain
 observé au chapitre~\ref{chap:papier2} est-il spécifique au choix précis
@@ -252,8 +254,8 @@ la détection de petits objets en tant que telle.
 \item[C2 -- GL-YOLO11, une première contribution architecturale]
 (chapitre~\ref{chap:papier2}, accepté~\cite{tossou2026glyolo11}) :
 substitution du bloc SPPF de YOLO11 par GL-CAB au goulot d'étranglement
-P5, évaluée sur VisDrone2019 et MVA2023/SOD4SB, avec une évaluation
-préliminaire et explicitement incomplète sur DOTA v1.5.
+P5, évaluée sur VisDrone2019 et MVA2023/SOD4SB, avec une expérience
+préliminaire sur DOTA v1.5 ne montrant aucun gain.
 
 \item[C3 -- Comparaison systématique de six architectures dérivées de
 YOLO11] (chapitre~\ref{chap:papier3}, en cours de
@@ -286,7 +288,7 @@ C1 & Comparaison YOLOv8 / Faster R-CNN / C3Det sur résolution contrôlée
 & 3 jeux d'oiseaux (haute/basse résolution, mixte) & Publié
 (InterSol~2025)~\cite{tossou2026pestbird} \\
 C2 & SPPF $\rightarrow$ GL-CAB au goulot d'étranglement P5 de YOLO11 &
-VisDrone2019, MVA2023/SOD4SB (DOTA v1.5 incomplet) & Accepté
+VisDrone2019, MVA2023/SOD4SB (DOTA v1.5 : aucun gain) & Accepté
 (CV4DC~2026)~\cite{tossou2026glyolo11} \\
 C3 & SPPF $\rightarrow$ SPPFCSPC\_CBAM (Y11SCC) ou GL\_PSWCA (Y11GLCCP) ;
 réimplémentation de CCP-YOLO (Y11CCP) & DOTA v1.5, VisDrone2019,

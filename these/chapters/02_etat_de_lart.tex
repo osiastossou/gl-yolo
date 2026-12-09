@@ -796,13 +796,22 @@ utilisés par C3k2\_MSD dans CCP-YOLO (section suivante), où il est
 appliqué à des branches de taux de dilatation différents plutôt que de
 profondeurs différentes.
 
-\textbf{GL-CAB.} Liu et Huang~\cite{bao2023ddcls} proposent le
-\emph{Global--Local Combined Attention Block}, qui combine une branche
-globale (un descripteur par canal obtenu par moyenne spatiale globale) à
-une branche locale (convolutions $1\times1$ préservant la résolution)
-par une fusion à porte sigmoïde, évitant ainsi la perte d'information
-inhérente au regroupement spatial classique. Ce module, initialement
-proposé pour un domaine d'application différent, est à l'origine de la
+\textbf{GL-CAB.} Bao et Huang~\cite{bao2023ddcls} proposent le
+\emph{Global--Local Combined Attention Block}, qui combine trois branches
+plutôt que deux : une branche d'extraction locale (LFE), deux
+convolutions $1\times1$ préservant intégralement la résolution spatiale
+d'entrée sans aucun regroupement ; une branche d'extraction globale
+(GFE), qui ne regroupe pas non plus spatialement malgré son nom, mais
+mélange l'information inter-canaux par convolutions $1\times1$
+successives ; et une branche de détail local (LDFE), qui condense cette
+fois la représentation GFE en un descripteur par canal par moyenne
+spatiale globale. Les sorties LFE et LDFE sont concaténées puis
+transformées en une porte sigmoïde qui module, par produit de Hadamard,
+la représentation GFE -- et non l'inverse -- évitant ainsi la perte
+d'information inhérente au regroupement spatial classique en confiant le
+regroupement global à une branche auxiliaire de pondération plutôt qu'à
+la représentation transmise en sortie. Ce module, initialement proposé
+pour un domaine d'application différent, est à l'origine de la
 contribution C2 de cette thèse (chapitre~\ref{chap:papier2}, GL-YOLO11),
 qui le substitue au bloc SPPF de YOLO11.
 
@@ -1154,8 +1163,9 @@ dans le domaine de l'imagerie aérienne/UAV pour le premier et
 l'inspection industrielle au sol pour le second. Aucun des deux n'a été
 évalué sur un banc d'essai aérien ou UAV avant les contributions C2 et C3
 de cette thèse. La contribution C2 (chapitre~\ref{chap:papier2}) effectue
-ce premier transfert pour GL-CAB, avec un résultat encore incomplet sur
-DOTA v1.5 qui motive directement la contribution suivante.
+ce premier transfert pour GL-CAB, avec un gain nettement dépendant du
+banc d'essai -- net sur VisDrone2019, marginal sur MVA2023/SOD4SB, nul
+sur DOTA v1.5 -- qui motive directement la contribution suivante.
 
 Troisièmement, et plus largement, aucun travail recensé ne compare
 plusieurs familles de mécanismes d'agrégation de contexte entre elles,
