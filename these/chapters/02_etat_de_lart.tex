@@ -688,14 +688,34 @@ domaine, l'un des sous-problèmes les moins résolus de la détection
 d'objets en général, du fait de la combinaison d'un faible nombre de
 pixels par instance, d'une perte d'information cumulative au fil des
 réductions de résolution successives, et d'une forte variance d'échelle
-intra-classe~\cite{wang2023rsreview}. La convention établie par le jeu de
-données COCO définit un objet comme « petit » lorsque son plus grand côté
-mesure moins de 32 pixels~\cite{lin2014coco} -- seuil utilisé tout au
-long de cette thèse pour quantifier objectivement la difficulté relative
-des bancs d'essai considérés (section~\ref{sec:art-bancs}). Cette
-difficulté a motivé plusieurs lignées de mécanismes visant à enrichir le
-contexte disponible pour la tête de détection avant que l'information
-relative aux petits objets ne soit davantage dégradée.
+intra-classe~\cite{wang2023rsreview}. Ce sous-problème n'est pas défini
+de façon informelle dans la littérature~: la convention la plus largement
+reprise, introduite par le jeu de données COCO~\cite{lin2014coco}, répartit
+les instances annotées en trois catégories selon l'aire $a$ de leur boîte
+englobante, mesurée en pixels sur l'image à sa résolution native~:
+\begin{equation}
+\text{taille} =
+\begin{cases}
+\text{petit (\emph{small})} & \text{si } a < 32^2 = 1\,024 \text{ px}^2 \\
+\text{moyen (\emph{medium})} & \text{si } 32^2 \leq a < 96^2 = 9\,216 \text{ px}^2 \\
+\text{grand (\emph{large})} & \text{si } a \geq 96^2 \text{ px}^2
+\end{cases}
+\label{eq:coco-size-def}
+\end{equation}
+Ce découpage par aire plutôt que par simple longueur de côté a un effet
+pratique important sur les objets allongés -- un oiseau vu de profil
+ailes partiellement repliées, par exemple -- qu'une définition fondée sur
+le seul plus grand côté de la boîte classerait à tort comme plus grand
+qu'il ne l'est réellement. Le seuil $a < 32^2$\,px$^2$ est celui utilisé
+tout au long de cette thèse pour quantifier objectivement la difficulté
+relative des bancs d'essai considérés~: la section~\ref{sec:art-bancs}
+applique directement l'équation~\ref{eq:coco-size-def} à chacun des trois
+bancs d'essai utilisés, en mesurant l'aire réelle de chaque instance
+annotée plutôt qu'en se fiant à une impression qualitative de
+\og petitesse \fg. Cette difficulté a motivé plusieurs lignées de
+mécanismes visant à enrichir le contexte disponible pour la tête de
+détection avant que l'information relative aux petits objets ne soit
+davantage dégradée.
 
 \textbf{Fusion multi-échelle.} Un petit objet qui a disparu d'une carte de
 caractéristiques profonde (P5) peut encore être présent dans une carte
@@ -1061,6 +1081,53 @@ thèse, illustrant le contraste de densité, de style de boîte et de
 contraste figure-fond discuté dans cette section.}
 \label{fig:art-bancs-samples}
 \end{figure}
+
+Au-delà de cette illustration qualitative, la définition formelle par
+aire de l'équation~\ref{eq:coco-size-def} permet de quantifier
+objectivement, pour chacun des trois bancs d'essai, la part réelle de
+petits, moyens et grands objets qu'il contient. Cette mesure a été
+effectuée directement sur les fichiers d'annotation des scissions
+entraînement et validation localement utilisées dans cette thèse (en
+excluant le test, dont les annotations ne sont pas toujours publiques),
+en calculant l'aire pixel exacte de chaque instance -- par la formule du
+lacet pour les boîtes orientées de DOTA v1.5, par le simple produit
+largeur $\times$ hauteur pour les boîtes axées sur les axes de
+VisDrone2019 et MVA2023/SOD4SB -- puis en la comparant aux seuils
+$32^2$ et $96^2$\,px$^2$. Les comptes d'instances qui en résultent
+(508\,571 pour DOTA v1.5, 381\,964 pour VisDrone2019, 29\,037 pour
+MVA2023/SOD4SB) diffèrent de ceux, approximatifs, du
+tableau~\ref{tab:art-bancs-stats} -- issus des publications d'origine des
+bancs d'essai -- notamment parce que le découpage en tuiles de DOTA v1.5
+(section~\ref{sec:art-aerien}) duplique les instances à cheval sur deux
+tuiles, et parce que le test est exclu de cette mesure.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{img/bancs_essai/object_sizes_overall.png}
+\caption{Part des instances petites, moyennes et grandes (au sens de
+l'équation~\ref{eq:coco-size-def}) pour chacun des trois bancs d'essai
+utilisés dans cette thèse, mesurée directement sur les annotations des
+scissions entraînement et validation localement utilisées.}
+\label{fig:art-object-sizes}
+\end{figure}
+
+La figure~\ref{fig:art-object-sizes} confirme et affine numériquement le
+contraste déjà introduit par le tableau~\ref{tab:art-bancs-stats}~:
+MVA2023/SOD4SB est, des trois, le banc d'essai le plus dominé par les
+petits objets (89,1\,\% des instances), suivi de DOTA v1.5 (80,8\,\%),
+VisDrone2019 se distinguant par une proportion sensiblement plus
+équilibrée (61,3\,\% petits, 33,4\,\% moyens) -- cohérent avec son
+contenu de véhicules et de piétons vus d'assez près, de taille apparente
+plus variable que celle, uniformément minuscule, des oiseaux de
+MVA2023/SOD4SB vus d'un drone en vol. Cette hiérarchie -- MVA2023/SOD4SB
+au régime le plus extrême, VisDrone2019 au régime le moins extrême, DOTA
+v1.5 en position intermédiaire -- recoupe exactement celle déjà observée
+pour la densité d'instances par image, et conforte le choix de ces trois
+bancs d'essai conjointement~: ils échantillonnent des points
+suffisamment distincts du même continuum de difficulté pour que les
+résultats du chapitre~\ref{chap:papier3} puissent distinguer un gain
+architectural spécifique à un régime donné d'un gain plus généralement
+transférable.
 
 \section{Synthèse et positionnement de la thèse}
 \label{sec:art-synthese}
