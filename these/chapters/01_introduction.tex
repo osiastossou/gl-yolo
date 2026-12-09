@@ -123,6 +123,42 @@ petites cibles, dans des conditions de prise de vue aérienne ou par drone,
 qui sont exactement celles dans lesquelles un système de surveillance de
 champ devrait fonctionner ?
 
+La figure~\ref{fig:intro-distance} illustre schématiquement ce mécanisme :
+plus la détection doit intervenir tôt pour laisser le temps à une
+dissuasion de se déclencher, plus l'oiseau est encore loin du champ au
+moment de la détection, et plus sa taille apparente dans l'image se
+rapproche -- puis franchit -- le seuil des 32 pixels en deçà duquel COCO
+le classe comme petit objet.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  frame/.style={draw, thick, minimum width=2.6cm, minimum height=2.6cm},
+  lbl/.style={font=\scriptsize, align=center},
+  ]
+  \node[frame] (f1) at (0,0) {};
+  \fill (f1.center) circle (5.5pt);
+  \node[lbl, below=0.15cm of f1] {Oiseau proche\\(déjà dans le champ)\\objet de grande taille apparente};
+
+  \node[frame] (f2) at (5,0) {};
+  \fill (f2.center) circle (2.2pt);
+  \node[lbl, below=0.15cm of f2] {Oiseau à distance intermédiaire\\dissuasion encore possible\\objet de petite taille apparente};
+
+  \node[frame] (f3) at (10,0) {};
+  \fill (f3.center) circle (0.6pt);
+  \node[lbl, below=0.15cm of f3] {Oiseau lointain\\seule fenêtre utile pour\\dissuader à temps\\objet sous le seuil COCO (32\,px)};
+
+  \draw[-{Stealth[length=2.2mm]}, thick] (f1.east) -- node[above, font=\scriptsize] {distance croissante} (f3.west);
+\end{tikzpicture}
+\caption{Illustration schématique (sans échelle ni mesure précise) du
+compromis au cœur du verrou technique de cette thèse : plus la détection
+doit intervenir tôt pour permettre une dissuasion efficace, plus l'oiseau
+est loin du champ et plus sa taille apparente dans l'image se rapproche du
+seuil de petit objet défini par COCO (moins de 32\,px sur le plus grand
+côté~\cite{lin2014coco}).}
+\label{fig:intro-distance}
+\end{figure}
+
 Ce glissement explique le choix des deux contributions suivantes de la
 thèse. Plutôt que de rester sur un jeu de données d'oiseaux captés à
 courte distance, les chapitres~\ref{chap:papier2}

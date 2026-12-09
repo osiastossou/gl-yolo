@@ -1,30 +1,30 @@
 \babel@toc {french}{}\relax 
 \addvspace {10\p@ }
 \contentsline {table}{\numberline {1.1}{\ignorespaces Pertes économiques dues aux oiseaux ravageurs rapportées par la littérature, pour les deux contextes cités dans ce chapitre.}}{19}{table.caption.9}%
-\contentsline {table}{\numberline {1.2}{\ignorespaces Vue d'ensemble des trois contributions de la thèse.}}{22}{table.caption.11}%
+\contentsline {table}{\numberline {1.2}{\ignorespaces Vue d'ensemble des trois contributions de la thèse.}}{23}{table.caption.12}%
 \addvspace {10\p@ }
-\contentsline {table}{\numberline {2.1}{\ignorespaces Méthodes traditionnelles de lutte et de suivi des oiseaux ravageurs.}}{30}{table.caption.17}%
-\contentsline {table}{\numberline {2.2}{\ignorespaces Travaux de détection d'oiseaux et d'organismes nuisibles par apprentissage profond.}}{31}{table.caption.18}%
-\contentsline {table}{\numberline {2.3}{\ignorespaces Évolution de la famille YOLO.}}{36}{table.caption.25}%
-\contentsline {table}{\numberline {2.4}{\ignorespaces Synthèse des mécanismes d'agrégation de contexte et d'attention recensés en section~\ref {sec:art-petits-objets}.}}{43}{table.caption.31}%
-\contentsline {table}{\numberline {2.5}{\ignorespaces Statistiques des trois bancs d'essai utilisés dans cette thèse.}}{47}{table.caption.33}%
+\contentsline {table}{\numberline {2.1}{\ignorespaces Méthodes traditionnelles de lutte et de suivi des oiseaux ravageurs.}}{30}{table.caption.18}%
+\contentsline {table}{\numberline {2.2}{\ignorespaces Travaux de détection d'oiseaux et d'organismes nuisibles par apprentissage profond.}}{31}{table.caption.19}%
+\contentsline {table}{\numberline {2.3}{\ignorespaces Évolution de la famille YOLO.}}{36}{table.caption.26}%
+\contentsline {table}{\numberline {2.4}{\ignorespaces Synthèse des mécanismes d'agrégation de contexte et d'attention recensés en section~\ref {sec:art-petits-objets}.}}{43}{table.caption.32}%
+\contentsline {table}{\numberline {2.5}{\ignorespaces Statistiques des trois bancs d'essai utilisés dans cette thèse.}}{47}{table.caption.34}%
 \addvspace {10\p@ }
-\contentsline {table}{\numberline {3.1}{\ignorespaces Répartition approximative entraînement/validation/test des trois jeux de données (partitionnement 80/10/10).}}{53}{table.caption.39}%
-\contentsline {table}{\numberline {3.2}{\ignorespaces Résultats sur D1 (haute résolution).}}{54}{table.caption.40}%
-\contentsline {table}{\numberline {3.3}{\ignorespaces Résultats sur D2 (basse résolution).}}{55}{table.caption.42}%
-\contentsline {table}{\numberline {3.4}{\ignorespaces Résultats sur D3 (configuration mixte).}}{56}{table.caption.44}%
+\contentsline {table}{\numberline {3.1}{\ignorespaces Répartition approximative entraînement/validation/test des trois jeux de données (partitionnement 80/10/10).}}{53}{table.caption.40}%
+\contentsline {table}{\numberline {3.2}{\ignorespaces Résultats sur D1 (haute résolution).}}{54}{table.caption.41}%
+\contentsline {table}{\numberline {3.3}{\ignorespaces Résultats sur D2 (basse résolution).}}{55}{table.caption.43}%
+\contentsline {table}{\numberline {3.4}{\ignorespaces Résultats sur D3 (configuration mixte).}}{56}{table.caption.45}%
 \addvspace {10\p@ }
-\contentsline {table}{\numberline {4.1}{\ignorespaces Résultats de détection (en \%) sur la scission de validation de VisDrone2019, un seul run par modèle. Meilleure valeur par ligne en gras.}}{68}{table.caption.50}%
-\contentsline {table}{\numberline {4.2}{\ignorespaces Paramètres, architecture et coût de calcul sur VisDrone2019. Latences mesurées sur GPU NVIDIA T4 (Google Colab Pro+) ; temps d'entraînement pour 200 époques.}}{68}{table.caption.52}%
-\contentsline {table}{\numberline {4.3}{\ignorespaces Résultats de détection (en \%) sur la scission de validation de MVA2023/SOD4SB, un seul run par modèle. Meilleure valeur par ligne en gras (égalité incluse).}}{69}{table.caption.53}%
-\contentsline {table}{\numberline {4.4}{\ignorespaces Paramètres, architecture et coût de calcul sur MVA2023/SOD4SB. Latences mesurées sur GPU NVIDIA T4 (Google Colab Pro+) ; temps d'entraînement pour 200 époques.}}{70}{table.caption.55}%
+\contentsline {table}{\numberline {4.1}{\ignorespaces Résultats de détection (en \%) sur la scission de validation de VisDrone2019, un seul run par modèle. Meilleure valeur par ligne en gras.}}{68}{table.caption.51}%
+\contentsline {table}{\numberline {4.2}{\ignorespaces Paramètres, architecture et coût de calcul sur VisDrone2019. Latences mesurées sur GPU NVIDIA T4 (Google Colab Pro+) ; temps d'entraînement pour 200 époques.}}{68}{table.caption.53}%
+\contentsline {table}{\numberline {4.3}{\ignorespaces Résultats de détection (en \%) sur la scission de validation de MVA2023/SOD4SB, un seul run par modèle. Meilleure valeur par ligne en gras (égalité incluse).}}{69}{table.caption.54}%
+\contentsline {table}{\numberline {4.4}{\ignorespaces Paramètres, architecture et coût de calcul sur MVA2023/SOD4SB. Latences mesurées sur GPU NVIDIA T4 (Google Colab Pro+) ; temps d'entraînement pour 200 époques.}}{70}{table.caption.56}%
 \addvspace {10\p@ }
-\contentsline {table}{\numberline {5.1}{\ignorespaces Les six architectures comparées dans ce chapitre, et origine de chaque modification.}}{78}{table.caption.58}%
-\contentsline {table}{\numberline {5.2}{\ignorespaces Résultats de détection (en \%) sur la scission de validation de DOTA v1.5, $640\times 640$, un seul run par architecture. Meilleure valeur par colonne en gras.}}{85}{table.caption.63}%
-\contentsline {table}{\numberline {5.3}{\ignorespaces Résultats de détection (en \%) sur la scission de validation de VisDrone2019, $640\times 640$, un seul run par architecture. Meilleure valeur par colonne en gras.}}{86}{table.caption.64}%
-\contentsline {table}{\numberline {5.4}{\ignorespaces Résultats de détection (en \%) sur la scission de validation de MVA2023/SOD4SB, $640\times 640$, un seul run par architecture. Meilleure valeur par colonne en gras.}}{86}{table.caption.65}%
+\contentsline {table}{\numberline {5.1}{\ignorespaces Les six architectures comparées dans ce chapitre, et origine de chaque modification.}}{78}{table.caption.59}%
+\contentsline {table}{\numberline {5.2}{\ignorespaces Résultats de détection (en \%) sur la scission de validation de DOTA v1.5, $640\times 640$, un seul run par architecture. Meilleure valeur par colonne en gras.}}{85}{table.caption.64}%
+\contentsline {table}{\numberline {5.3}{\ignorespaces Résultats de détection (en \%) sur la scission de validation de VisDrone2019, $640\times 640$, un seul run par architecture. Meilleure valeur par colonne en gras.}}{86}{table.caption.65}%
+\contentsline {table}{\numberline {5.4}{\ignorespaces Résultats de détection (en \%) sur la scission de validation de MVA2023/SOD4SB, $640\times 640$, un seul run par architecture. Meilleure valeur par colonne en gras.}}{86}{table.caption.66}%
 \addvspace {10\p@ }
-\contentsline {table}{\numberline {6.1}{\ignorespaces Synthèse des trois contributions de cette thèse : question posée, comparaison effectuée, constat principal.}}{94}{table.caption.69}%
-\contentsline {table}{\numberline {6.2}{\ignorespaces Gain de mAP@50:95 de GL-YOLO11 par rapport à YOLO11, aux deux résolutions utilisées dans cette thèse.}}{99}{table.caption.71}%
+\contentsline {table}{\numberline {6.1}{\ignorespaces Synthèse des trois contributions de cette thèse : question posée, comparaison effectuée, constat principal.}}{94}{table.caption.70}%
+\contentsline {table}{\numberline {6.2}{\ignorespaces Gain de mAP@50:95 de GL-YOLO11 par rapport à YOLO11, aux deux résolutions utilisées dans cette thèse.}}{99}{table.caption.72}%
 \addvspace {10\p@ }
 \addvspace {10\p@ }
