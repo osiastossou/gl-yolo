@@ -1,0 +1,482 @@
+Ce chapitre présente la deuxième contribution de cette thèse (C2), acceptée
+sous la référence~\cite{tossou2026glyolo11} (CV4DC~2026, atelier ACCV) : une
+étude empirique contrôlée consistant à substituer, au goulot d'étranglement
+P5 de YOLO11, le bloc SPPF par le \emph{Global-Local Combined Attention
+Block} (GL-CAB) de Bao et Huang~\cite{bao2023ddcls}. Le
+chapitre~\ref{chap:etat-art} a déjà présenté en détail l'architecture YOLO11
+elle-même (section~\ref{sec:art-yolo11-detail}, figure~\ref{fig:yolo11-lit}),
+le rôle du bloc SPPF qu'elle remplace
+(section~\ref{sec:art-petits-objets}, figure~\ref{fig:sppf-lit}), la
+structure interne de GL-CAB (figure~\ref{fig:glcab-lit}), ainsi que les
+bancs d'essai VisDrone2019 et MVA2023/SOD4SB mobilisés ici
+(section~\ref{sec:art-bancs}, tableau~\ref{tab:art-bancs-stats},
+figures~\ref{fig:art-bancs-samples} et~\ref{fig:art-object-sizes}) et les
+métriques d'évaluation (section~\ref{sec:art-metriques}). Ce chapitre ne
+reprend donc ces éléments que brièvement et se concentre sur la motivation
+précise de la substitution, le protocole expérimental et les résultats
+propres à cette contribution.
+
+\section{Motivation et questions posées}
+\label{sec:p2-motivation}
+
+Cette contribution répond à la question~Q2 posée au
+chapitre~\ref{chap:intro} : peut-on combler l'écart entre détecteurs
+génériques et détecteurs spécialisés pour les petits objets, mis en
+évidence au chapitre~\ref{chap:papier1}, en modifiant un point précis de
+l'architecture plutôt qu'en changeant entièrement de famille de modèle ?
+Le point visé est le goulot d'étranglement P5 de YOLO11
+(section~\ref{sec:art-yolo11-detail}), où SPPF agrège le contexte par trois
+opérations successives de maximum local $5\times5$
+(figure~\ref{fig:sppf-lit}). L'hypothèse motivant cette contribution est que
+ce regroupement par maximum, bien qu'il préserve la résolution spatiale de
+la carte de caractéristiques par remplissage, favorise par construction les
+activations dominantes et peut ainsi atténuer les réponses faibles
+associées aux objets de petite taille, avant même que C2PSA ne traite cette
+représentation déjà agrégée.
+
+Il importe de formuler cette hypothèse avec la prudence qu'elle appelle :
+les expériences rapportées dans ce chapitre testent la substitution
+SPPF~$\to$~GL-CAB dans son ensemble, et ne permettent pas, à elles seules,
+d'isoler le rôle causal de SPPF -- un gain observé pourrait tout aussi bien
+provenir de la capacité supplémentaire qu'ajoute GL-CAB ou de son mécanisme
+d'attention propre, indépendamment du retrait de SPPF lui-même. Cette
+limite méthodologique, assumée explicitement dès la conception de l'étude,
+est reprise et discutée en détail en section~\ref{sec:p2-discussion} et en
+section~\ref{sec:p2-limites}. Il faut également rappeler, comme déjà
+indiqué au chapitre~\ref{chap:etat-art}, que GL-CAB lui-même n'est pas une
+contribution de cette thèse : Bao et Huang~\cite{bao2023ddcls} l'ont conçu
+pour la détection de petits objets en général ; la contribution propre à ce
+chapitre est d'examiner, sous un protocole strictement contrôlé où seul ce
+module diffère de la référence, si et où ce transfert vers un détecteur
+temps réel moderne pour l'imagerie aérienne est bénéfique.
+
+\section{Architecture GL-YOLO11}
+\label{sec:p2-architecture}
+
+GL-YOLO11 conserve intégralement le squelette, le cou et la tête de YOLO11
+(section~\ref{sec:art-yolo11-detail}) : seul le bloc SPPF, au goulot
+d'étranglement P5, est remplacé par GL-CAB
+(figure~\ref{fig:glcab-lit}). Cette substitution préserve la forme du
+tenseur en entrée et en sortie du module -- $C\times20\times20$ pour une
+image d'entrée de $640\times640$ pixels --, de sorte que C2PSA, le cou et
+la tête peuvent être utilisés sans aucune modification. Les échelles de
+prédiction (P3, P4, P5), les fonctions de perte et le format de sortie
+restent donc ceux de la référence YOLO11. Ce choix de conception, qui
+confine la modification au seul module de traitement des caractéristiques
+plutôt que de la propager au reste du réseau, permet d'attribuer toute
+variation de performance observée au seul remplacement de SPPF par GL-CAB,
+sans confondre cet effet avec une modification concurrente d'un autre point
+de l'architecture -- précisément la logique de substitution contrôlée déjà
+annoncée en introduction de ce chapitre et appliquée de façon identique aux
+deux autres contributions architecturales de cette thèse
+(chapitre~\ref{chap:papier3}). Le modèle est implémenté en PyTorch au sein
+du cadre Ultralytics YOLO11, la substitution de module étant spécifiée
+directement dans la configuration du modèle.
+
+\section{Protocole expérimental}
+\label{sec:p2-protocole}
+
+\subsection{Données}
+\label{sec:p2-donnees}
+
+Cette contribution évalue GL-YOLO11 sur deux des trois bancs d'essai
+présentés au chapitre~\ref{chap:etat-art}
+(section~\ref{sec:art-bancs}) : VisDrone2019~\cite{zhu2021visdrone} et
+MVA2023/SOD4SB~\cite{kondo2023mva}. Le choix de ces deux bancs d'essai, et
+non des trois, n'est pas anodin : il reflète le caractère volontairement
+préliminaire de cette contribution, qui cherche d'abord à établir si la
+substitution est bénéfique sur deux régimes de densité contrastés avant
+d'étendre l'évaluation au troisième banc d'essai, DOTA v1.5 -- extension
+que le chapitre~\ref{chap:papier3} complète (section~\ref{sec:p2-limites}).
+
+Pour VisDrone2019, l'ensemble d'entraînement utilisé compte 6\,471 images
+et 353\,550 instances annotées, et l'ensemble de validation 548 images et
+40\,169 instances, répartis sur les dix catégories déjà
+énumérées au tableau~\ref{tab:art-bancs-stats}. La mesure de la part de
+petits objets propre à cette publication -- 60,2\,\% des instances
+d'entraînement et 67,8\,\% des instances de validation sous le seuil
+$32^2$\,px$^2$ de l'équation~\ref{eq:coco-size-def} -- diffère légèrement
+de la mesure globale (entraînement et validation confondus) rapportée à la
+figure~\ref{fig:art-object-sizes} (61,3\,\%) : l'écart provient du
+découpage par scission plutôt que d'une divergence de méthode, les deux
+mesures appliquant la même définition par aire. Pour MVA2023/SOD4SB, la
+publication d'origine du jeu de données~\cite{kondo2023mva} comporte
+39\,070 images et 137\,121 instances d'oiseaux annotées ; cette
+contribution en utilise un sous-ensemble de 10\,209 images, réparties en
+7\,531 images d'entraînement et 767 images de validation.
+
+\subsection{Configuration d'entraînement}
+\label{sec:p2-config}
+
+Les trois modèles comparés -- YOLO11, YOLO12~\cite{tian2025yolov12} et
+GL-YOLO11 -- sont entraînés selon une configuration strictement identique,
+afin que les écarts de performance observés soient attribuables à la seule
+différence architecturale. Chaque modèle est entraîné pendant 200 époques,
+à une résolution d'entrée de $1\,280\times1\,280$ pixels et une taille de
+lot de 16, par descente de gradient stochastique (taux d'apprentissage
+initial $10^{-2}$, annelage cosinus, moment $0,937$, affaiblissement des
+poids $5\times10^{-4}$), avec une phase de préchauffage de 3 époques et un
+écrêtage adaptatif du gradient. Les poids de la fonction de perte sont
+fixés à 7,5 (boîte), 0,5 (classification) et 1,5 (\emph{distribution focal
+loss}). L'ensemble des expériences utilise le cadre Ultralytics YOLO11 sur
+PyTorch, exécuté sur un GPU NVIDIA Tesla T4 (architecture Turing, 2\,560
+cœurs CUDA, 320 \emph{Tensor Cores}, 16\,Go GDDR6) fourni par Google Colab
+Pro+ -- la même contrainte de plateforme d'accélération accessible que
+celle déjà motivée au chapitre~\ref{chap:papier1}. Les trois modèles
+utilisent l'échelle \emph{nano} et sont initialisés à partir des poids
+officiels pré-entraînés sur COCO (YOLO11n et YOLO12n respectivement) ; pour
+GL-YOLO11, toutes les couches partagées avec YOLO11n reprennent les poids
+pré-entraînés de YOLO11n, tandis que les couches propres à GL-CAB, qui
+n'ont pas d'équivalent pré-entraîné, sont initialisées aléatoirement.
+
+\textbf{Protocole d'évaluation et limites assumées.} Les résultats rapportés
+en section~\ref{sec:p2-resultats} sont tous calculés sur la scission de
+validation de chaque jeu de données ; aucun résultat n'est rapporté sur une
+scission de test indépendante. Pour chaque modèle, le \emph{checkpoint}
+retenu est celui par défaut d'Ultralytics (\texttt{best.pt}), c'est-à-dire
+l'époque de meilleure \emph{fitness} de validation -- un choix appliqué de
+façon identique aux trois modèles, mais qui rend les valeurs rapportées
+légèrement optimistes. Chaque configuration n'est entraînée qu'une seule
+fois (une seule graine aléatoire) ; les écarts inférieurs à environ un
+point de pourcentage doivent donc être interprétés avec prudence. Le débit
+d'inférence (FPS) est mesuré sur le même GPU T4, à partir de la latence
+totale par image (prétraitement, inférence, post-traitement) rapportée par
+le pipeline de validation d'Ultralytics ; les instances Colab étant
+partagées, des écarts de quelques pourcents doivent être considérés comme
+relevant du bruit de mesure plutôt que d'une différence réelle. Les
+métriques retenues -- précision, rappel, mAP@50 et mAP@50:95, définies en
+section~\ref{sec:art-metriques} -- sont complétées par le débit (FPS), le
+nombre de paramètres et le temps d'entraînement total.
+
+\section{Résultats}
+\label{sec:p2-resultats}
+
+\subsection{VisDrone2019}
+\label{sec:p2-visdrone}
+
+\begin{table}[htbp]
+\centering
+\caption{Résultats de détection (en \%) sur la scission de validation de
+VisDrone2019, un seul run par modèle. Meilleure valeur par ligne en gras.}
+\label{tab:p2-visdrone-acc}
+\small
+\begin{tabular}{lccc}
+\toprule
+Métrique & YOLO11 & YOLO12 & GL-YOLO11 \\
+\midrule
+Précision   & 58,25 & 58,82 & \textbf{60,50} \\
+Rappel      & 48,16 & 49,43 & \textbf{51,54} \\
+mAP@50      & 50,30 & \textbf{51,42} & 51,07 \\
+mAP@50:95   & 31,02 & 32,01 & \textbf{33,61} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=6pt,
+  width=0.95\linewidth, height=5.5cm,
+  ylabel={\%}, ymin=0, ymax=75,
+  symbolic x coords={Précision, Rappel, mAP@50, mAP@50:95},
+  xtick=data,
+  enlarge x limits=0.15,
+  legend style={at={(0.5,1.15)}, anchor=north, legend columns=3,
+    draw=none, font=\small},
+  ]
+\addplot coordinates {(Précision,58.25) (Rappel,48.16) (mAP@50,50.30) (mAP@50:95,31.02)};
+\addplot coordinates {(Précision,58.82) (Rappel,49.43) (mAP@50,51.42) (mAP@50:95,32.01)};
+\addplot coordinates {(Précision,60.50) (Rappel,51.54) (mAP@50,51.07) (mAP@50:95,33.61)};
+\legend{YOLO11, YOLO12, GL-YOLO11}
+\end{axis}
+\end{tikzpicture}
+\caption{Comparaison des quatre métriques de détection sur VisDrone2019
+(scission de validation).}
+\label{fig:p2-visdrone}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Paramètres, architecture et coût de calcul sur VisDrone2019.
+Latences mesurées sur GPU NVIDIA T4 (Google Colab Pro+) ; temps
+d'entraînement pour 200 époques.}
+\label{tab:p2-visdrone-eff}
+\small
+\begin{tabular}{lccccccc}
+\toprule
+Modèle & Param. (M) & Couches & \multicolumn{3}{c}{Latence (ms)} & FPS & Entraîn.\ (h) \\
+       &            &         & Prétr. & Inf. & Post. &     &  \\
+\midrule
+YOLO11     & 2,58 & 101 & 2,1 & 5,8  & 4,9 & 78,1 & 5,26 \\
+YOLO12     & 2,56 & 159 & 2,0 & 11,0 & 4,4 & 57,5 & 8,85 \\
+GL-YOLO11  & 2,95 & 113 & 1,8 & 5,6  & 5,0 & 80,6 & 5,31 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+GL-YOLO11 atteint une précision de 60,50\,\%, un rappel de 51,54\,\%, un
+mAP@50 de 51,07\,\% et un mAP@50:95 de 33,61\,\%, soit des gains de
+respectivement $+2,25$, $+3,38$, $+0,77$ et $+2,59$ points par rapport à
+YOLO11. Les deux gains les plus marqués concernent le rappel et le
+mAP@50:95, ce qui est cohérent avec -- sans toutefois démontrer à lui seul
+-- l'hypothèse posée en section~\ref{sec:p2-motivation} selon laquelle
+GL-CAB préserve mieux les réponses locales faibles que SPPF. Face à
+YOLO12~\cite{tian2025yolov12}, GL-YOLO11 l'emporte en précision ($+1,68$
+point), en rappel ($+2,11$ points) et en mAP@50:95 ($+1,60$ point), mais
+reste légèrement derrière en mAP@50 ($-0,35$ point). Ces gains s'accompagnent
+d'un coût de 362\,000 paramètres supplémentaires par rapport à YOLO11
+(soit $+14,0\,\%$ en relatif), visible au
+tableau~\ref{tab:p2-visdrone-eff} (2,95\,M contre 2,58\,M). Le débit mesuré
+de GL-YOLO11 (80,6\,FPS) est comparable à celui de YOLO11 (78,1\,FPS) :
+GL-CAB ajoutant par construction des paramètres et des opérations, cet
+écart de 2,5\,FPS en faveur de GL-YOLO11 ne doit pas être interprété comme
+une accélération réelle, mais comme relevant de la variabilité de mesure
+propre à un GPU cloud partagé ; la conclusion correcte est que, sur
+VisDrone2019, la substitution ne provoque pas de perte de débit notable --
+une conclusion qui, comme le montre la section suivante, ne se transpose
+pas telle quelle à MVA2023/SOD4SB.
+
+\subsection{MVA2023/SOD4SB}
+\label{sec:p2-mva}
+
+\begin{table}[htbp]
+\centering
+\caption{Résultats de détection (en \%) sur la scission de validation de
+MVA2023/SOD4SB, un seul run par modèle. Meilleure valeur par ligne en gras
+(égalité incluse).}
+\label{tab:p2-mva-acc}
+\small
+\begin{tabular}{lccc}
+\toprule
+Métrique & YOLO11 & YOLO12 & GL-YOLO11 \\
+\midrule
+Précision   & 89,36 & 90,49 & \textbf{91,79} \\
+Rappel      & 76,25 & 76,40 & \textbf{78,01} \\
+mAP@50      & \textbf{80,30} & 80,06 & \textbf{80,30} \\
+mAP@50:95   & 38,87 & 38,62 & \textbf{39,18} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=6pt,
+  width=0.95\linewidth, height=5.5cm,
+  ylabel={\%}, ymin=0, ymax=105,
+  symbolic x coords={Précision, Rappel, mAP@50, mAP@50:95},
+  xtick=data,
+  enlarge x limits=0.15,
+  legend style={at={(0.5,1.15)}, anchor=north, legend columns=3,
+    draw=none, font=\small},
+  ]
+\addplot coordinates {(Précision,89.36) (Rappel,76.25) (mAP@50,80.30) (mAP@50:95,38.87)};
+\addplot coordinates {(Précision,90.49) (Rappel,76.40) (mAP@50,80.06) (mAP@50:95,38.62)};
+\addplot coordinates {(Précision,91.79) (Rappel,78.01) (mAP@50,80.30) (mAP@50:95,39.18)};
+\legend{YOLO11, YOLO12, GL-YOLO11}
+\end{axis}
+\end{tikzpicture}
+\caption{Comparaison des quatre métriques de détection sur MVA2023/SOD4SB
+(scission de validation).}
+\label{fig:p2-mva}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Paramètres, architecture et coût de calcul sur MVA2023/SOD4SB.
+Latences mesurées sur GPU NVIDIA T4 (Google Colab Pro+) ; temps
+d'entraînement pour 200 époques.}
+\label{tab:p2-mva-eff}
+\small
+\begin{tabular}{lccccccc}
+\toprule
+Modèle & Param. (M) & Couches & \multicolumn{3}{c}{Latence (ms)} & FPS & Entraîn.\ (h) \\
+       &            &         & Prétr. & Inf. & Post. &     &  \\
+\midrule
+YOLO11     & 2,58 & 101 & 1,9 & 5,3  & 0,7 & 128,0 & 7,35 \\
+YOLO12     & 2,56 & 159 & 2,3 & 10,4 & 0,8 & 74,1  & 9,63 \\
+GL-YOLO11  & 2,94 & 113 & 2,1 & 5,5  & 1,2 & 113,6 & 7,34 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Sur MVA2023/SOD4SB, banc d'essai mono-classe ciblant des oiseaux
+extrêmement petits dans des conditions difficiles (flou de mouvement,
+faible contraste, fond encombré), l'effet de la substitution est nettement
+plus modeste que sur VisDrone2019. GL-YOLO11 obtient la meilleure précision
+(91,79\,\%, $+2,43$ points) et le meilleur rappel (78,01\,\%, $+1,76$
+point), mais son mAP@50 est strictement identique à celui de YOLO11
+(80,30\,\%), et son mAP@50:95 n'est supérieur que de 0,31 point
+(39,18\,\% contre 38,87\,\%). Chaque configuration n'ayant été entraînée
+qu'une seule fois (section~\ref{sec:p2-config}), un écart de 0,31 point
+reste dans la plage que pourrait expliquer la seule variance
+d'entraînement : cette contribution ne revendique donc pas de gain de
+précision fiable sur ce banc d'essai. La substitution a par ailleurs un
+coût mesurable en débit : GL-YOLO11 fonctionne à 113,6\,FPS contre
+128,0\,FPS pour YOLO11, soit une baisse d'environ 11\,\%, principalement
+portée par un post-traitement plus coûteux (1,2\,ms contre 0,7\,ms),
+plausiblement lié à un nombre de détections candidates plus élevé.
+GL-YOLO11 reste néanmoins largement dans le régime temps réel et demeure
+53\,\% plus rapide que YOLO12 (74,1\,FPS). En somme, sur des cibles
+minuscules et mono-classe, remplacer SPPF par GL-CAB échange principalement
+une légère perte de débit contre un gain de précision et de rappel, à
+mAP@50 inchangé.
+
+\subsection{Synthèse des résultats}
+\label{sec:p2-synthese-resultats}
+
+Les deux bancs d'essai conduisent à des conclusions différentes, et il
+convient de les rapporter comme telles plutôt que comme une amélioration
+uniforme : un gain net sur le banc d'essai dense et multi-classe
+VisDrone2019, et un gain marginal, potentiellement non significatif, sur
+les cibles minuscules et mono-classe de MVA2023/SOD4SB, au prix cette fois
+d'une perte de débit de 11\,\%. Ce contraste -- gain net dans un régime,
+gain négligeable dans l'autre -- est précisément le constat empirique que
+la question~Q2 (chapitre~\ref{chap:intro}) demande de nuancer.
+
+\section{Discussion}
+\label{sec:p2-discussion}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=9pt,
+  width=0.8\linewidth, height=5.5cm,
+  ylabel={mAP@50:95 (\%)}, ymin=0, ymax=45,
+  symbolic x coords={VisDrone2019, MVA2023/SOD4SB},
+  xtick=data,
+  enlarge x limits=0.3,
+  legend style={at={(0.5,1.15)}, anchor=north, legend columns=3,
+    draw=none, font=\small},
+  ]
+\addplot coordinates {(VisDrone2019,31.02) (MVA2023/SOD4SB,38.87)};
+\addplot coordinates {(VisDrone2019,32.01) (MVA2023/SOD4SB,38.62)};
+\addplot coordinates {(VisDrone2019,33.61) (MVA2023/SOD4SB,39.18)};
+\legend{YOLO11, YOLO12, GL-YOLO11}
+\end{axis}
+\end{tikzpicture}
+\caption{mAP@50:95 des trois modèles sur VisDrone2019 et MVA2023/SOD4SB.
+L'écart entre GL-YOLO11 et YOLO11 est net sur VisDrone2019 ($+2,59$ points)
+et marginal sur MVA2023/SOD4SB ($+0,31$ point).}
+\label{fig:p2-synthese}
+\end{figure}
+
+La figure~\ref{fig:p2-synthese} rend visuellement explicite le contraste
+déjà commenté en section~\ref{sec:p2-resultats}. Sur VisDrone2019, le gain
+en mAP@50:95 ($+2,59$ points) est supérieur au gain en mAP@50 ($+0,77$
+point), ce qui suggère que l'amélioration porte davantage sur la qualité de
+localisation à seuil d'IoU strict que sur la détection au seuil large --
+cohérent avec le fait que GL-CAB fournit, via sa branche LFE, un chemin
+sans regroupement spatial au goulot d'étranglement, de sorte que C2PSA
+traite en aval une représentation moins agrégée qu'avec SPPF.
+
+Cette cohérence avec l'hypothèse de la section~\ref{sec:p2-motivation} ne
+doit cependant pas être confondue avec une démonstration de celle-ci. Les
+résultats rapportés testent la substitution SPPF~$\to$~GL-CAB dans son
+ensemble : ils sont compatibles avec l'hypothèse selon laquelle le
+regroupement par maximum de SPPF est préjudiciable aux petits objets, mais
+ne l'établissent pas, puisque les gains observés pourraient tout aussi bien
+provenir des 362\,000 paramètres supplémentaires ou du mécanisme
+d'attention propre à GL-CAB, indépendamment du retrait de SPPF lui-même.
+Établir SPPF comme la cause exacte exigerait (i) une variante de YOLO11
+sans aucun module au goulot d'étranglement, (ii) la comparaison à d'autres
+mécanismes d'attention légers à la même position (CBAM, ECA), (iii) des
+ablations isolant chacune des branches LFE, GFE et LDFE ainsi que la porte
+sigmoïde de GL-CAB, et (iv) des visualisations de cartes de
+caractéristiques avant et après chaque module -- un programme d'ablations
+que cette contribution préliminaire ne mène pas, et que la
+section~\ref{sec:p2-limites} identifie explicitement comme limite.
+
+Du point de vue de l'efficacité, GL-CAB ajoute 14\,\% de paramètres par
+rapport à YOLO11. Sur VisDrone2019, le débit mesuré reste comparable
+(80,6 contre 78,1\,FPS), un écart attribuable à la variabilité de mesure
+sur GPU cloud partagé plutôt qu'à une accélération réelle ; sur
+MVA2023/SOD4SB, en revanche, le surcoût est mesurable (113,6 contre
+128,0\,FPS). Dans les deux cas, GL-YOLO11 reste en régime temps réel et
+nettement plus rapide que YOLO12, ce qui en fait un candidat raisonnable
+pour un déploiement UAV ou embarqué lorsque les scènes visées ressemblent à
+VisDrone2019 -- c'est-à-dire denses et multi-classes -- plutôt qu'au régime
+mono-classe et extrêmement minuscule de MVA2023/SOD4SB.
+
+La réponse à la question~Q2 posée au chapitre~\ref{chap:intro} est donc
+nuancée plutôt que tranchée : une modification architecturale ciblée, qui
+ne touche qu'un seul module au goulot d'étranglement et laisse inchangés le
+reste de la topologie, le coût d'entraînement et le budget de calcul,
+\emph{peut} combler une partie de l'écart identifié au
+chapitre~\ref{chap:papier1} -- mais ce bénéfice dépend fortement du régime
+de densité et d'échelle du banc d'essai considéré, et ne se généralise pas
+uniformément. C'est précisément ce constat de dépendance au banc d'essai,
+renforcé par le résultat négatif obtenu sur DOTA v1.5
+(section~\ref{sec:p2-limites}), qui motive directement la question~Q3 et le
+chapitre~\ref{chap:papier3}.
+
+\section{Limites de l'étude}
+\label{sec:p2-limites}
+
+Cette étude est délibérément préliminaire, et ses limites sont assumées
+explicitement plutôt que découvertes après coup. Premièrement, l'ensemble
+des résultats est obtenu sur les scissions de validation, avec un seul run
+d'entraînement par modèle, sans évaluation sur une scission de test
+indépendante (section~\ref{sec:p2-config}) ; les écarts inférieurs à un
+point de pourcentage doivent donc être lus comme des indications plutôt que
+comme des différences établies. Deuxièmement, et comme déjà souligné en
+section~\ref{sec:p2-discussion}, les expériences évaluent la substitution
+SPPF~$\to$~GL-CAB dans son ensemble et n'établissent donc pas SPPF comme la
+cause des gains observés : une base sans SPPF, des mécanismes d'attention
+alternatifs à la même position (CBAM, ECA) et des ablations par branche de
+GL-CAB restent nécessaires pour trancher cette question.
+Troisièmement, cette contribution ne fournit ni décomposition des résultats
+par taille d'objet (petit/moyen/grand, au sens de
+l'équation~\ref{eq:coco-size-def}), ni visualisation des cartes de
+caractéristiques avant et après le module remplacé. Quatrièmement, la
+comparaison se limite à YOLO11 et YOLO12, deux détecteurs génériques, sans
+inclure de méthode spécifiquement conçue pour VisDrone2019 ou
+MVA2023/SOD4SB.
+
+Cinquièmement, et c'est la limite la plus directement structurante pour la
+suite de cette thèse : une expérience préliminaire sur DOTA v1.5, menée
+sous un protocole identique à celui décrit en
+section~\ref{sec:p2-protocole}, ne montre aucune amélioration de
+GL-YOLO11 par rapport à YOLO11 -- le mAP@50:95 est strictement identique
+pour les deux modèles (0,252 sur la scission de validation). Ce résultat
+négatif, obtenu sur le troisième banc d'essai de cette thèse
+(section~\ref{sec:art-bancs}) composé d'objets orientés dans une longue
+traîne de tailles hétérogènes plutôt que d'instances uniformément petites
+ou d'une scène urbaine dense, confirme et précise le constat de la
+section~\ref{sec:p2-synthese-resultats} : le bénéfice de la substitution
+SPPF~$\to$~GL-CAB dépend du banc d'essai, et ne se transpose pas
+automatiquement à un régime de densité et d'orientation différent de ceux
+sur lesquels il a été observé.
+
+\section{Synthèse et transition}
+\label{sec:p2-synthese}
+
+Cette contribution établit qu'une modification architecturale confinée à
+un seul module, au seul goulot d'étranglement P5 de YOLO11, peut améliorer
+sensiblement la détection de petits objets sur un banc d'essai dense et
+multi-classe (VisDrone2019 : $+2,59$ points de mAP@50:95), sans
+dégradation de débit ni surcoût d'entraînement notable. Ce même
+remplacement n'apporte en revanche qu'un gain marginal sur des cibles
+minuscules et mono-classe (MVA2023/SOD4SB), au prix d'une perte de débit de
+11\,\%, et n'apporte aucun gain sur un troisième régime, celui des objets
+orientés hétérogènes de DOTA v1.5. La réponse à la question~Q2 est donc
+positive dans son principe -- une substitution ciblée peut suffire -- mais
+négative dans sa généralité -- elle ne suffit pas uniformément, quel que
+soit le banc d'essai.
+
+Ce constat de dépendance au banc d'essai, conjugué à l'impossibilité
+méthodologique d'isoler ici le rôle causal de SPPF
+(section~\ref{sec:p2-discussion}), ouvre directement la question~Q3 posée
+au chapitre~\ref{chap:intro} : le gain observé reflète-t-il un principe
+général d'agrégation de contexte au goulot d'étranglement, ou est-il
+spécifique au choix précis de GL-CAB et aux bancs d'essai sur lesquels il a
+été mesuré ? Le chapitre~\ref{chap:papier3} reprend cette question en
+complétant l'évaluation sur DOTA v1.5, en élargissant la comparaison à une
+seconde famille architecturale indépendante (CCP-YOLO), et en proposant
+deux nouvelles architectures -- Y11SCC et Y11GLCCP -- conçues pour isoler
+si le bénéfice d'un mécanisme d'agrégation de contexte provient de la
+répétition récursive d'une opération ou simplement de l'élargissement du
+champ réceptif qu'elle produit.
