@@ -11,6 +11,8 @@
 \usepgfplotslibrary{groupplots}
 \pgfplotsset{compat=1.18}
 \usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
 \usepackage{xcolor}
 \usepackage{caption}
 \usepackage{subcaption}
@@ -32,37 +34,81 @@ dans les architectures YOLO}
 
 \begin{titlepage}
 \thispagestyle{empty}
-\begin{center}
+\setlength{\parindent}{0pt}
+\small
 
-\includegraphics[height=2.4cm]{img/logos/ucad_logo.jpg}
+\noindent
+\begin{tabular}{>{\centering\arraybackslash}p{0.46\textwidth}|>{\centering\arraybackslash}p{0.46\textwidth}}
+\shortstack{\includegraphics[height=1.7cm]{img/logos/ucad_logo.jpg}\\
+\textbf{UNIVERSITE}\\\textbf{CHEIKH ANTA DIOP}\\\textbf{DE DAKAR}}
+&
+\shortstack{\textbf{ECOLE DOCTORALE}\\\textbf{DE MATHEMATIQUES}\\\textbf{ET INFORMATIQUE (ED-MI)}}
+\end{tabular}
+
+\vspace{0.15cm}
+\noindent\rule{\textwidth}{0.8pt}
 
 \vspace{0.4cm}
-{\small UNIVERSITÉ CHEIKH ANTA DIOP DE DAKAR}
+\noindent ANNEE : \todo{année} \hfill N\textdegree~d'ordre : \todo{numéro}
+
+\vspace{0.7cm}
+\begin{center}
+\normalsize\textbf{THÈSE DE DOCTORAT UNIQUE POUR OBTENIR LE GRADE DE\\
+DOCTEUR DE L'UNIVERSITÉ CHEIKH ANTA DIOP}
+\end{center}
+\small
+
+\vspace{0.6cm}
+\noindent\textbf{MENTION :} \todo{mention}
+
+\vspace{0.2cm}
+\noindent\textbf{SPÉCIALITÉ :} \todo{spécialité}
 
 \vspace{0.5cm}
-\includegraphics[width=7.5cm]{img/logos/edmi_logo.png}
-
-\vspace{0.3cm}
-\todo{UFR / Faculté de rattachement, spécialité ou mention}
-
-\vspace{2cm}
-{\large\scshape Thèse de Doctorat}
-
-\vspace{2cm}
-{\LARGE\bfseries Détection précoce de petits objets en imagerie
-aérienne et UAV : de la lutte contre les oiseaux ravageurs à
-l'agrégation de contexte dans les architectures YOLO}
-
-\vspace{2cm}
-présentée par
-
-\vspace{0.3cm}
-{\Large Osias Noël Nicodème Finagnon Tossou}
-
-\vfill
-\todo{Directeur(s) de thèse, composition du jury, date de soutenance}
-
+\begin{center}
+PRÉSENTÉE PAR :
 \end{center}
+
+\vspace{0.25cm}
+\noindent\textbf{NOM :} TOSSOU
+
+\vspace{0.2cm}
+\noindent\textbf{PRÉNOM :} Osias Noël Nicodème Finagnon
+
+\vspace{0.2cm}
+\noindent\textbf{SUJET :} Détection précoce de petits objets en imagerie
+aérienne et UAV : de la lutte contre les oiseaux ravageurs à
+l'agrégation de contexte dans les architectures YOLO
+
+\vspace{0.4cm}
+\noindent\rule{\textwidth}{0.8pt}
+
+\vspace{0.5cm}
+\begin{center}
+SOUTENUE PUBLIQUEMENT LE : \todo{date de soutenance}
+
+\vspace{0.4cm}
+{\itshape DEVANT LE JURY COMPOSÉ DE :}
+\end{center}
+
+\vspace{0.4cm}
+\noindent
+\begin{tabular}{@{}p{3.8cm}p{3.0cm}p{3.0cm}p{5.1cm}@{}}
+\textbf{PRÉSIDENT DU JURY :} & NOM Prénom & Professeur Titulaire &
+Université, Cheikh Anta Diop - UCAD \\[0.25cm]
+\multirow{3}{3.8cm}{\textbf{RAPPORTEURS :}}
+ & NOM Prénom & Titre & Université, \\
+ & NOM Prénom & Titre & Université, \\
+ & NOM Prénom & Titre & Université, \\[0.25cm]
+\multirow{3}{3.8cm}{\textbf{EXAMINATEURS :}}
+ & NOM Prénom & Titre & Université, \\
+ & NOM Prénom & Titre & Université, \\
+ & NOM Prénom & Titre & Université, \\[0.25cm]
+\multirow{2}{3.8cm}{\textbf{DIRECTEUR DE THÈSE :}}
+ & NOM Prénom & Titre & Université, \\
+ & NOM Prénom & Titre & Université, \\
+\end{tabular}
+
 \end{titlepage}
 
 \chapter*{Remerciements}
