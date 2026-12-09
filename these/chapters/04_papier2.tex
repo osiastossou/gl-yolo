@@ -34,6 +34,25 @@ activations dominantes et peut ainsi atténuer les réponses faibles
 associées aux objets de petite taille, avant même que C2PSA ne traite cette
 représentation déjà agrégée.
 
+Cette hypothèse se formule plus concrètement encore une fois rapportée aux
+ordres de grandeur réels du squelette de YOLO11. Une image d'entrée de
+$640\times640$ pixels traverse cinq réductions successives de résolution
+par un facteur deux avant d'atteindre le goulot d'étranglement P5, produisant
+des cartes de caractéristiques de résolution $320\times320$,
+$160\times160$, $80\times80$, $40\times40$ puis $20\times20$ pixels. Un
+objet occupant $16\times16$ pixels dans l'image d'entrée -- un oiseau vu de
+loin, par exemple, de l'ordre de grandeur rapporté à la
+figure~\ref{fig:art-object-sizes} pour MVA2023/SOD4SB -- se trouve donc
+représenté, au goulot d'étranglement, par une surface strictement
+inférieure à une seule cellule de la carte de caractéristiques. C'est
+précisément sur une représentation déjà réduite à cette extrémité que SPPF
+applique son regroupement par maximum : la question posée par cette
+contribution n'est donc pas de savoir si l'information relative aux petits
+objets se dégrade au fil du squelette -- ce point est acquis et documenté
+par les synthèses du domaine~\cite{wang2023rsreview} --, mais si le
+traitement appliqué à ce qu'il en reste au goulot d'étranglement peut être
+amélioré sans rien changer d'autre à l'architecture.
+
 Il importe de formuler cette hypothèse avec la prudence qu'elle appelle :
 les expériences rapportées dans ce chapitre testent la substitution
 SPPF~$\to$~GL-CAB dans son ensemble, et ne permettent pas, à elles seules,
@@ -50,8 +69,103 @@ chapitre est d'examiner, sous un protocole strictement contrôlé où seul ce
 module diffère de la référence, si et où ce transfert vers un détecteur
 temps réel moderne pour l'imagerie aérienne est bénéfique.
 
+\section{Positionnement par rapport à la littérature}
+\label{sec:p2-litterature}
+
+Le chapitre~\ref{chap:etat-art} a déjà situé GL-CAB parmi les mécanismes
+d'agrégation de contexte et d'attention les plus directement pertinents
+pour cette thèse (section~\ref{sec:art-petits-objets}) : fusion
+multi-échelle (FPN, PANet), regroupement spatial pyramidal (SPP, SPPF),
+attention par canal (Squeeze-and-Excitation, CBAM). La publication à
+l'origine de ce chapitre~\cite{tossou2026glyolo11} situe cependant GL-CAB
+dans un paysage de recherche plus large, organisé autour d'une question
+commune : comment préserver et extraire des caractéristiques
+discriminantes à partir d'objets qui n'occupent que quelques pixels, tout
+en conservant l'efficacité de calcul requise pour un déploiement temps
+réel ? Trois familles de réponses complémentaires à cette question,
+situées à des étages différents de la chaîne de détection, méritent d'être
+rappelées ici parce qu'elles éclairent le choix précis fait par cette
+contribution -- agir au niveau des caractéristiques plutôt qu'au niveau de
+l'entrée ou de la fusion multi-échelle.
+
+\textbf{Méthodes agissant au niveau de l'entrée.} Le découpage en tuiles
+avec inférence glissante (\emph{Slicing Aided Hyper Inference}, SAHI) de
+Akyon et al.~\cite{akyon2022sahi} augmente la taille apparente des petits objets en
+détectant sur des sous-régions agrandies de l'image plutôt que sur l'image
+entière redimensionnée, au prix d'inférences répétées par tuile qui
+pénalisent directement la contrainte de temps réel identifiée au
+chapitre~\ref{chap:intro}. Les approches de super-résolution enrichissent
+de façon similaire la représentation visuelle des petites régions avant
+détection, mais introduisent un réseau de reconstruction supplémentaire
+dont le coût de calcul s'ajoute à celui du détecteur lui-même. Les
+stratégies agissant au niveau de l'entraînement plutôt que de l'inférence
+-- suréchantillonnage des petits objets par copier-coller, déjà rencontré
+au chapitre~\ref{chap:etat-art} via Kisantal et
+al.~\cite{kisantal2019augmentation}, ou augmentations composites de type
+Mosaic -- améliorent la fréquence et la diversité des exemples de petits
+objets vus pendant l'entraînement, mais ne peuvent à elles seules restituer
+un détail spatial déjà perdu par le squelette au moment de l'inférence.
+Ces trois familles partagent un même compromis : elles agissent avant ou
+pendant l'entraînement plutôt qu'au cœur du réseau, et n'offrent donc pas
+de levier direct sur le traitement des caractéristiques au goulot
+d'étranglement, précisément le point que cible cette contribution.
+
+\textbf{Mécanismes d'attention complémentaires à CBAM et
+Squeeze-and-Excitation.} Au-delà des deux mécanismes déjà détaillés au
+chapitre~\ref{chap:etat-art}, ECA-Net~\cite{wang2020ecanet} réduit le coût
+de la recalibration par canal de Squeeze-and-Excitation en remplaçant ses
+transformations entièrement connectées par une unique convolution
+unidimensionnelle légère, tandis que SA-Net~\cite{zhang2021sanet} combine
+recalibration par canal et recalibration spatiale au sein de sous-groupes
+de canaux, réunis ensuite par un mélange de canaux
+(\emph{channel shuffle}). Ces modules améliorent la discriminabilité des
+caractéristiques à faible coût, mais, comme CBAM, opèrent sur une
+représentation unique plutôt que de combiner explicitement un chemin de
+détail local et un chemin de contexte global -- la distinction précise que
+GL-CAB introduit. L'auto-attention, au sens de
+Vaswani et al.~\cite{vaswani2017attention} et de son application à la
+vision par Dosovitskiy et al.~\cite{dosovitskiy2021vit}, offre un mécanisme
+plus direct de modélisation des dépendances à longue portée, et sous-tend
+des détecteurs tels que DETR~\cite{carion2020detr} (chapitre~\ref{chap:etat-art}) ;
+mais le coût de calcul de l'attention complète, quadratique en la
+résolution spatiale, reste difficilement compatible avec la contrainte de
+temps réel sur matériel contraint qui structure cette thèse
+(chapitre~\ref{chap:intro}), en particulier sur des cartes de
+caractéristiques à haute résolution où l'information de petits objets est
+la plus susceptible de subsister.
+
+\textbf{Conceptions hybrides globales-locales.} GL-CAB s'inscrit dans une
+lignée plus restreinte de travaux qui cherchent explicitement à combiner
+les forces du filtrage local et de l'attention globale plutôt que de
+choisir entre les deux. Li et al.~\cite{li2024cgal} proposent ainsi, pour
+la détection de micro-objets en imagerie de télédétection, un mécanisme
+d'attention globale-locale adaptative (CGAL) qui modélise conjointement
+les caractéristiques locales d'un objet et le contexte plus large de la
+scène qui l'entoure -- une motivation très proche de celle de GL-CAB, bien
+que les deux mécanismes diffèrent dans leur réalisation précise (nombre de
+branches, mode de fusion). Cette proximité conceptuelle, plutôt qu'une
+simple coïncidence terminologique, est ce qui rend GL-CAB un candidat
+particulièrement pertinent pour l'hypothèse posée en
+section~\ref{sec:p2-motivation} : il répond simultanément aux deux
+exigences les plus difficiles à satisfaire ensemble pour la détection de
+petits objets en imagerie aérienne -- préserver les réponses locales
+faibles, et s'appuyer sur l'information contextuelle pour les distinguer
+du bruit de fond -- sans recourir au coût quadratique de l'auto-attention
+complète.
+
+Cette revue, combinée à celle déjà menée au
+chapitre~\ref{chap:etat-art}, met en évidence un espace de conception
+encore peu exploré au moment de cette contribution : l'intégration de
+mécanismes globaux-locaux tels que GL-CAB directement au goulot
+d'étranglement d'un détecteur temps réel récent de la famille YOLO, en
+substitution exacte d'un module existant plutôt qu'en ajout. C'est cet
+espace que GL-YOLO11 occupe.
+
 \section{Architecture GL-YOLO11}
 \label{sec:p2-architecture}
+
+\subsection{Vue d'ensemble}
+\label{sec:p2-vue-ensemble}
 
 GL-YOLO11 conserve intégralement le squelette, le cou et la tête de YOLO11
 (section~\ref{sec:art-yolo11-detail}) : seul le bloc SPPF, au goulot
@@ -69,9 +183,98 @@ sans confondre cet effet avec une modification concurrente d'un autre point
 de l'architecture -- précisément la logique de substitution contrôlée déjà
 annoncée en introduction de ce chapitre et appliquée de façon identique aux
 deux autres contributions architecturales de cette thèse
-(chapitre~\ref{chap:papier3}). Le modèle est implémenté en PyTorch au sein
-du cadre Ultralytics YOLO11, la substitution de module étant spécifiée
-directement dans la configuration du modèle.
+(chapitre~\ref{chap:papier3}).
+
+\subsection{Formalisation de GL-CAB}
+\label{sec:p2-formalisation}
+
+La section~\ref{sec:art-petits-objets} a déjà décrit qualitativement les
+trois branches de GL-CAB et leur mode de fusion ; il est utile, avant de
+décrire le protocole expérimental, d'en donner une formulation précise,
+dans la mesure où c'est cette formulation -- et non une simple
+caractérisation qualitative -- que les limites discutées en
+section~\ref{sec:p2-limites} (ablation par branche, notamment) prendraient
+comme point de départ. Soit $P \in \mathbb{R}^{C\times H\times W}$ la carte
+de caractéristiques en entrée du module, à la résolution du goulot
+d'étranglement ($H=W=20$ pour une image de $640\times640$ pixels). La
+branche LFE (\emph{Local Feature Extraction}) opère directement sur $P$ et
+préserve intégralement sa résolution spatiale :
+\begin{equation}
+F_Z = \mathrm{BN}\bigl(\mathrm{Conv}_{1\times1}(H_s(\mathrm{Conv}_{1\times1}(P)))\bigr),
+\label{eq:p2-lfe}
+\end{equation}
+où $\mathrm{BN}(\cdot)$ désigne une normalisation par lot et $H_s(\cdot)$
+la fonction d'activation \emph{Hardswish},
+\begin{equation}
+H_s(x) = x\,\frac{\mathrm{ReLU6}(x+3)}{6}, \qquad
+\mathrm{ReLU6}(x) = \min\bigl(\max(x,0),\,6\bigr).
+\label{eq:p2-hardswish}
+\end{equation}
+La branche GFE (\emph{Global Feature Extraction}), malgré son nom, ne
+regroupe pas non plus spatialement $P$ : elle mélange l'information
+inter-canaux par deux convolutions $1\times1$ successives,
+\begin{equation}
+F_G = \mathrm{BN}\bigl(\mathrm{Conv}_{1\times1}(\mathrm{ReLU}(\mathrm{BN}(\mathrm{Conv}_{1\times1}(P))))\bigr).
+\label{eq:p2-gfe}
+\end{equation}
+La branche LDFE (\emph{Local Detail Feature Extraction}) est la seule des
+trois à réduire la résolution spatiale : elle condense $P$ en un
+descripteur par canal par moyenne spatiale globale
+($\mathrm{GAP}$), avant d'appliquer la même séquence
+convolution--Hardswish--convolution que la branche LFE,
+\begin{equation}
+F_L = \mathrm{BN}\bigl(\mathrm{Conv}_{1\times1}(H_s(\mathrm{Conv}_{1\times1}(\mathrm{GAP}(P))))\bigr) \in \mathbb{R}^{C\times1\times1},
+\label{eq:p2-ldfe}
+\end{equation}
+puis à redéployer (\emph{broadcast}) ce descripteur sur la résolution
+spatiale $H\times W$ avant fusion. Les sorties $F_L$ et $F_Z$ sont
+concaténées selon l'axe des canaux puis transformées, par une convolution
+$1\times1$ réduisant $2C$ canaux à $C$ suivie d'une fonction sigmoïde
+$\sigma$, en une porte d'attention
+\begin{equation}
+A = \sigma\bigl(\phi([F_L \,\|\, F_Z])\bigr),
+\label{eq:p2-gate}
+\end{equation}
+qui module enfin, par produit de Hadamard, la représentation globale $F_G$
+plutôt que les représentations locales :
+\begin{equation}
+W(P) = A \odot F_G.
+\label{eq:p2-output}
+\end{equation}
+Cette dernière équation rend explicite un point de conception déjà souligné
+au chapitre~\ref{chap:etat-art} : c'est la représentation \emph{globale}
+$F_G$ -- celle qui n'a subi aucun regroupement spatial, seulement un
+mélange inter-canaux -- qui constitue la sortie du module, pondérée par une
+porte calculée à partir des deux représentations locales $F_L$ et $F_Z$.
+Le regroupement spatial, lorsqu'il a lieu (dans $F_L$, via $\mathrm{GAP}$),
+est ainsi confiné à une branche auxiliaire de pondération plutôt qu'à la
+représentation transmise en sortie du module -- l'inverse de SPPF, dont le
+regroupement par maximum local affecte directement la représentation
+transmise au module suivant.
+
+\subsection{Mise en œuvre et intégration}
+\label{sec:p2-implementation}
+
+Le modèle est implémenté en PyTorch au sein du cadre Ultralytics YOLO11, la
+substitution de module étant spécifiée directement dans la configuration
+du modèle (fichier YAML décrivant la séquence squelette/cou/tête), sans
+modification du code d'entraînement, de la fonction de perte ou du
+pipeline de post-traitement. Cette modalité d'intégration -- un
+remplacement direct (\emph{drop-in replacement}) d'un seul module, plutôt
+qu'une réécriture du cadre logiciel -- n'est pas un simple détail
+d'implémentation : elle conditionne directement la reproductibilité de
+cette contribution et sa transférabilité pratique. Un praticien qui déploie
+déjà un détecteur de la famille YOLO sur une plateforme UAV ou embarquée
+peut évaluer GL-CAB sur ses propres données en ne modifiant qu'une seule
+ligne de configuration, sans toucher au reste de sa chaîne
+d'entraînement -- une considération directement pertinente pour le
+contexte applicatif à ressources limitées qui motive cette thèse
+(chapitre~\ref{chap:intro}). Les couches de GL-CAB n'ayant pas d'équivalent
+dans YOLO11, elles ne peuvent hériter d'aucun poids pré-entraîné sur COCO :
+seule l'initialisation aléatoire est disponible pour ces couches, ce qui
+distingue GL-YOLO11 de YOLO11 et YOLO12 sur ce point précis et constitue
+une source possible, quoique non quantifiée dans cette étude, de variance
+supplémentaire en tout début d'entraînement (section~\ref{sec:p2-config}).
 
 \section{Protocole expérimental}
 \label{sec:p2-protocole}
@@ -401,6 +604,30 @@ pour un déploiement UAV ou embarqué lorsque les scènes visées ressemblent à
 VisDrone2019 -- c'est-à-dire denses et multi-classes -- plutôt qu'au régime
 mono-classe et extrêmement minuscule de MVA2023/SOD4SB.
 
+Ce contraste d'efficacité éclaire aussi, en creux, deux philosophies de
+conception distinctes au sein de la même famille YOLO. YOLO12 redessine
+l'ensemble du squelette autour d'un mécanisme d'attention par zones
+(R-ELAN, section~\ref{sec:art-yolo-evolution}), à un budget de paramètres
+proche de YOLO11 (2,56\,M contre 2,58\,M) mais au prix d'un nombre de
+couches bien plus élevé (159 contre 101) et d'un temps d'entraînement
+systématiquement plus long sur les deux bancs d'essai (8,85\,h contre
+5,26\,h sur VisDrone2019 ; 9,63\,h contre 7,35\,h sur MVA2023/SOD4SB,
+tableaux~\ref{tab:p2-visdrone-eff} et~\ref{tab:p2-mva-eff}) -- un surcoût
+que les gains d'exactitude ne compensent pas systématiquement, GL-YOLO11
+dominant YOLO12 sur la quasi-totalité des métriques des deux bancs
+d'essai. GL-YOLO11, à l'inverse, ne redessine qu'un seul module existant :
+le nombre de couches croît plus modestement (113, contre 101 pour YOLO11)
+et le temps d'entraînement reste quasiment inchangé (5,31\,h et 7,34\,h
+respectivement). Ce contraste illustre concrètement l'intuition qui motive
+la démarche de substitution ciblée retenue dans cette thèse plutôt qu'une
+refonte complète du squelette (chapitre~\ref{chap:intro}) : une
+modification confinée à un point précis de l'architecture peut atteindre,
+voire dépasser, les gains d'une redéfinition plus ambitieuse du squelette,
+sans en payer le coût d'entraînement -- sans pour autant garantir, comme le
+montre le résultat négatif sur MVA2023/SOD4SB et sur DOTA v1.5
+(section~\ref{sec:p2-limites}), que ce gain se transpose à tout régime de
+données.
+
 La réponse à la question~Q2 posée au chapitre~\ref{chap:intro} est donc
 nuancée plutôt que tranchée : une modification architecturale ciblée, qui
 ne touche qu'un seul module au goulot d'étranglement et laisse inchangés le
@@ -450,6 +677,27 @@ section~\ref{sec:p2-synthese-resultats} : le bénéfice de la substitution
 SPPF~$\to$~GL-CAB dépend du banc d'essai, et ne se transpose pas
 automatiquement à un régime de densité et d'orientation différent de ceux
 sur lesquels il a été observé.
+
+\textbf{Perspectives.} Certaines des limites qui précèdent sont reprises
+directement par le chapitre~\ref{chap:papier3} -- l'extension à DOTA v1.5
+et l'élargissement à une seconde famille architecturale, en particulier.
+D'autres dépassent le périmètre de cette thèse et resteraient à traiter
+dans des travaux ultérieurs : une évaluation sur plusieurs graines
+aléatoires et sur une scission de test indépendante, pour quantifier
+proprement l'incertitude des écarts rapportés ; une décomposition des
+résultats par taille d'objet, pour vérifier directement si les gains
+observés se concentrent sur les instances les plus petites, comme le
+suggère l'hypothèse de la section~\ref{sec:p2-motivation}, ou se
+répartissent plus uniformément ; une comparaison à des méthodes
+spécifiquement conçues pour la détection aérienne de petits objets plutôt
+qu'à des détecteurs génériques ; et, du côté de GL-CAB lui-même, des
+variantes dotées d'une porte d'attention spatiale plutôt que purement
+canal, d'une agrégation apprise entre branches plutôt que d'une
+concaténation fixe, ou couplées à une tête de prédiction dédiée à très
+haute résolution (P2) pour les objets les plus minuscules -- autant
+d'extensions qui prolongeraient cette étude préliminaire sans remettre en
+cause son constat central : le bénéfice d'une substitution ciblée au
+goulot d'étranglement dépend du régime de données visé.
 
 \section{Synthèse et transition}
 \label{sec:p2-synthese}
