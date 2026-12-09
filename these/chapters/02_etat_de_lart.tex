@@ -358,6 +358,154 @@ la contrainte de déploiement en temps réel sur du matériel contraint
 identifiée au chapitre~\ref{chap:intro}, qui oriente plutôt ce travail
 vers la famille YOLO.
 
+\subsection{Le concept fondateur de YOLOv1 : la détection comme régression unique}
+\label{sec:art-yolov1-concept}
+
+Avant de retracer l'évolution de la famille YOLO version par version
+(section~\ref{sec:art-yolo-evolution}), il est utile de détailler la
+formulation mathématique de sa première version, tant l'idée qui la
+sous-tend -- radicalement différente du pipeline en deux étapes décrit
+ci-dessus -- structure encore, huit versions plus tard, les architectures
+comparées dans cette thèse. Là où Faster R-CNN propose d'abord des
+régions candidates puis les classifie dans un second réseau,
+Redmon et al.~\cite{redmon2016yolo} posent le problème différemment : un
+unique réseau de neurones, évalué une seule fois sur l'image entière
+(d'où le nom \emph{You Only Look Once}), prédit directement l'ensemble
+des boîtes englobantes et des classes. Ce choix de conception -- supprimer
+toute étape intermédiaire de proposition de régions -- est ce qui permet
+à YOLOv1 d'atteindre 45 images par seconde (155 pour sa variante
+\emph{Fast YOLO}, au prix d'une précision réduite), très au-delà de ce
+qu'autorisent les détecteurs à deux étages contemporains.
+
+\paragraph{La grille et ses prédictions.}
+YOLOv1 divise l'image d'entrée en une grille de $S \times S$ cellules
+($S = 7$ dans la publication originale). La règle d'assignation est
+simple et purement géométrique : la cellule responsable de la détection
+d'un objet est celle qui contient le centre de la boîte englobante de cet
+objet, indépendamment de l'étendue de cette boîte au-delà des limites de
+la cellule. Chaque cellule prédit~:
+\begin{itemize}
+  \item $B$ boîtes englobantes candidates ($B = 2$ dans la publication
+  originale) et un score de confiance associé à chacune ;
+  \item un unique jeu de $C$ probabilités de classe conditionnelles,
+  partagé par les $B$ boîtes de la cellule -- et non une probabilité par
+  boîte.
+\end{itemize}
+Chaque boîte candidate est paramétrée par cinq valeurs $(x, y, w, h,
+\mathrm{conf})$. Les coordonnées du centre $(x, y)$ sont exprimées comme
+un décalage relatif aux limites de la cellule (valeurs comprises entre 0
+et 1), tandis que la largeur $w$ et la hauteur $h$ sont normalisées par
+rapport aux dimensions de l'image entière. Le score de confiance formalise
+à la fois la présence d'un objet et la qualité de la boîte prédite~:
+\begin{equation}
+\mathrm{conf} = \Pr(\mathrm{Objet}) \times \mathrm{IoU}_{\text{pred}}^{\text{vérité}}
+\label{eq:yolov1-conf}
+\end{equation}
+où $\mathrm{IoU}_{\text{pred}}^{\text{vérité}}$ est l'intersection sur
+l'union (section~\ref{sec:art-metriques}) entre la boîte prédite et la
+boîte de vérité terrain ; ce terme vaut 0 dès lors qu'aucun objet n'a son
+centre dans la cellule. Au moment de l'inférence, un score de confiance
+spécifique à chaque classe est obtenu en combinant la probabilité
+conditionnelle de classe de la cellule et la confiance de chaque boîte~:
+\begin{equation}
+\Pr(\mathrm{Classe}_i \mid \mathrm{Objet}) \times \Pr(\mathrm{Objet})
+\times \mathrm{IoU}_{\text{pred}}^{\text{vérité}}
+= \Pr(\mathrm{Classe}_i) \times \mathrm{IoU}_{\text{pred}}^{\text{vérité}}
+\label{eq:yolov1-classconf}
+\end{equation}
+Ce score encode simultanément la probabilité que la classe $i$ soit
+présente dans la boîte et la qualité géométrique de cette boîte --
+exactement l'information nécessaire au calcul ultérieur du mAP
+(section~\ref{sec:art-metriques}). L'ensemble des prédictions d'une image
+forme ainsi un tenseur de sortie de dimension $S \times S \times (B \cdot
+5 + C)$, soit $7 \times 7 \times 30$ pour $C = 20$ classes (PASCAL VOC) --
+une unique passe avant du réseau produit directement ce tenseur complet,
+sans étape de proposition de régions intermédiaire.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.62]
+  \def\N{7}
+  \draw[step=1cm, gray!45, very thin] (0,0) grid (\N,\N);
+  \draw[thick] (0,0) rectangle (\N,\N);
+  \fill[blue!12] (3,3) rectangle (4,4);
+  \draw[thick, blue] (3,3) rectangle (4,4);
+  \draw[red, very thick] (2.55,2.7) rectangle (4.55,4.5);
+  \draw[orange, very thick, dashed] (2.9,2.95) rectangle (4.05,4.15);
+  \fill[blue] (3.5,3.5) circle (2.2pt);
+  \node[right, font=\tiny, blue] at (3.62,3.5) {$(x,y)$};
+  \node[above, font=\scriptsize, red] at (3.55,4.52) {boîte 1 (retenue)};
+  \node[below, font=\scriptsize, orange] at (3.0,2.92) {boîte 2};
+\end{tikzpicture}
+\caption{Grille $S \times S$ ($S=7$) de YOLOv1. La cellule contenant le
+centre de l'objet (en bleu) est responsable de sa détection et prédit
+$B=2$ boîtes candidates~: celle dont l'IoU avec la vérité terrain est la
+plus élevée (rouge) est le \og prédicteur responsable \fg{} retenu par la
+fonction de perte (équation~\ref{eq:yolov1-loss}), l'autre (orange,
+tirets) ne contribue qu'au terme de confiance sans objet.}
+\label{fig:yolov1-grid}
+\end{figure}
+
+\paragraph{Fonction de perte.}
+YOLOv1 entraîne ce tenseur de sortie avec une unique fonction de perte,
+une somme d'erreurs quadratiques pondérées entre les composantes de
+localisation, de confiance et de classification~:
+\begin{equation}
+\begin{aligned}
+\mathcal{L} = \;& \lambda_{\text{coord}} \sum_{i=0}^{S^2} \sum_{j=0}^{B}
+\mathbb{1}_{ij}^{\text{obj}} \left[ (x_i - \hat{x}_i)^2 + (y_i -
+\hat{y}_i)^2 \right] \\
++\;& \lambda_{\text{coord}} \sum_{i=0}^{S^2} \sum_{j=0}^{B}
+\mathbb{1}_{ij}^{\text{obj}} \left[ (\sqrt{w_i} - \sqrt{\hat{w}_i})^2 +
+(\sqrt{h_i} - \sqrt{\hat{h}_i})^2 \right] \\
++\;& \sum_{i=0}^{S^2} \sum_{j=0}^{B} \mathbb{1}_{ij}^{\text{obj}}
+\left( C_i - \hat{C}_i \right)^2
++ \lambda_{\text{noobj}} \sum_{i=0}^{S^2} \sum_{j=0}^{B}
+\mathbb{1}_{ij}^{\text{noobj}} \left( C_i - \hat{C}_i \right)^2 \\
++\;& \sum_{i=0}^{S^2} \mathbb{1}_{i}^{\text{obj}} \sum_{c \,\in\,
+\text{classes}} \left( p_i(c) - \hat{p}_i(c) \right)^2
+\end{aligned}
+\label{eq:yolov1-loss}
+\end{equation}
+où $\mathbb{1}_{ij}^{\text{obj}}$ vaut 1 si le prédicteur $j$ de la
+cellule $i$ est le \og prédicteur responsable \fg{} -- celui, parmi les
+$B$ boîtes de la cellule, dont l'IoU avec la vérité terrain est la plus
+élevée (figure~\ref{fig:yolov1-grid}) -- et $\mathbb{1}_{ij}^{\text{noobj}}$
+son complément. Trois choix de conception de cette fonction de perte
+méritent d'être soulignés, car plusieurs d'entre eux restent actifs,
+sous une forme ou une autre, dans les versions ultérieures de la famille.
+Premièrement, $\lambda_{\text{coord}} = 5$ sur-pondère l'erreur de
+localisation par rapport à l'erreur de classification, qui autrement
+dominerait l'optimisation du fait du grand nombre de cellules sans objet.
+Deuxièmement, $\lambda_{\text{noobj}} = 0.5$ sous-pondère symétriquement
+le terme de confiance pour les cellules sans objet, car la grande
+majorité des cellules d'une image ne contiennent aucun objet~: sans cette
+pondération, le signal de gradient serait dominé par l'apprentissage de
+\og il n'y a rien ici \fg{} plutôt que par la localisation précise des
+objets présents. Troisièmement, l'erreur de largeur et de hauteur porte
+sur $\sqrt{w}$ et $\sqrt{h}$ plutôt que sur $w$ et $h$ directement, afin
+qu'un même écart absolu pèse moins pour une grande boîte que pour une
+petite -- une correction directement motivée par le constat qu'une erreur
+de quelques pixels compte beaucoup plus, relativement, sur un petit objet
+que sur un grand.
+
+\paragraph{Une limite déjà annoncée.}
+Cette formulation par grille impose une contrainte spatiale forte, que
+Redmon et al.~eux-mêmes identifient explicitement~: chaque cellule ne
+prédit qu'un seul jeu de probabilités de classe, donc au plus un objet,
+quel que soit le nombre $B$ de boîtes candidates qu'elle propose. Deux
+objets distincts dont les centres tombent dans la même cellule ne peuvent
+donc pas être détectés simultanément. Cette limite pèse précisément sur
+le cas qui motive cette thèse (chapitre~\ref{chap:intro})~: des oiseaux de
+petite taille apparente, rassemblés en groupe serré, dont les centres
+peuvent aisément partager une même cellule d'une grille grossière
+$7 \times 7$. YOLOv3 répond en partie à cette limite par des prédictions à
+trois échelles de grille simultanées (section~\ref{sec:art-yolo-evolution}),
+et les mécanismes d'agrégation de contexte et d'attention détaillés en
+section~\ref{sec:art-petits-objets} constituent, pour partie, une réponse
+architecturale plus récente au même problème fondamental de résolution
+spatiale insuffisante de la grille de détection.
+
 \subsection{L'évolution de la famille YOLO}
 \label{sec:art-yolo-evolution}
 
