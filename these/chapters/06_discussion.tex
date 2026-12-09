@@ -303,7 +303,43 @@ Le tableau~\ref{tab:disc-resolution} montre que le gain de GL-YOLO11 sur
 VisDrone2019, net et substantiel à $1\,280\times1\,280$ ($+2,59$ points de
 mAP@50:95), devient quasi négligeable à $640\times640$ ($+0,2$ point) ; sur
 MVA2023/SOD4SB, le gain déjà marginal à $1\,280\times1\,280$ ($+0,31$
-point) devient légèrement négatif à $640\times640$ ($-0,3$ point). Cette
+point) devient légèrement négatif à $640\times640$ ($-0,3$ point). La
+figure~\ref{fig:disc-resolution} rend ce contraste directement visible :
+sur les deux bancs d'essai, la barre représentant le gain à
+$1\,280\times1\,280$ domine nettement celle à $640\times640$, et bascule
+même de signe pour MVA2023/SOD4SB.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=18pt,
+  width=0.75\linewidth, height=6cm,
+  ylabel={Gain de mAP@50:95 de GL-YOLO11 (points)},
+  ymin=-0.6, ymax=3.0,
+  symbolic x coords={VisDrone2019, MVA2023/SOD4SB},
+  xtick=data,
+  x tick label style={font=\small},
+  enlarge x limits=0.4,
+  nodes near coords, every node near coord/.append style={font=\scriptsize},
+  legend style={at={(0.5,1.12)}, anchor=south, legend columns=-1,
+    font=\scriptsize, draw=none},
+  ]
+\addplot[fill=blue!55] coordinates {(VisDrone2019,2.59) (MVA2023/SOD4SB,0.31)};
+\addplot[fill=orange!55] coordinates {(VisDrone2019,0.2) (MVA2023/SOD4SB,-0.3)};
+\legend{$1\,280\times1\,280$ (ch.~\ref{chap:papier2}), $640\times640$ (ch.~\ref{chap:papier3})}
+\draw[dashed] (axis cs:VisDrone2019,0) -- (axis cs:MVA2023/SOD4SB,0);
+\end{axis}
+\end{tikzpicture}
+\caption{Gain de mAP@50:95 de GL-YOLO11 par rapport à YOLO11, aux deux
+résolutions utilisées dans cette thèse (mêmes valeurs que le
+tableau~\ref{tab:disc-resolution}). Le gain se réduit fortement, et change
+de signe sur MVA2023/SOD4SB, lorsque la résolution d'entrée passe de
+$1\,280\times1\,280$ à $640\times640$.}
+\label{fig:disc-resolution}
+\end{figure}
+
+Cette
 comparaison doit être lue avec la prudence que le
 chapitre~\ref{chap:papier3} (section~\ref{sec:p3-evaluation}) appelle déjà :
 les deux campagnes d'entraînement ne diffèrent pas que par la résolution
