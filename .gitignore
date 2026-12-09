@@ -216,3 +216,5 @@ results.csv
 *.run.xml
 *.toc
 *.synctex.gz
+*.nav
+*.snm

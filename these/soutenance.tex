@@ -1,0 +1,597 @@
+\documentclass[aspectratio=169,12pt]{beamer}
+
+\usetheme{metropolis}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,decorations.pathreplacing}
+\usepackage{pgfplots}
+\usepgfplotslibrary{groupplots}
+\pgfplotsset{compat=1.18}
+
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[#1]}}}
+
+\title{Détection précoce de petits objets en imagerie aérienne et UAV}
+\subtitle{De la lutte contre les oiseaux ravageurs à l'agrégation de contexte
+dans les architectures YOLO}
+\author{Osias Noël Nicodème Finagnon Tossou}
+\institute{Université Cheikh Anta Diop de Dakar\\
+École Doctorale de Mathématiques et Informatique (ED-MI)}
+\date{Soutenance de thèse -- \todo{date de soutenance}}
+
+\begin{document}
+
+% ------------------------------------------------------------------
+\begin{frame}
+\titlepage
+\end{frame}
+
+\begin{frame}{Encadrement}
+\begin{center}
+\begin{tabular}{@{}p{4.1cm}p{7cm}@{}}
+\textbf{Directeur de thèse :} & Pr Idy DIOP, Maître de Conférences CAMES,
+UCAD \\[0.4cm]
+\textbf{Co-directeur de thèse :} & Pr Mouhamadou Lamine BA, Maître de
+Conférences CAMES, UCAD \\[0.4cm]
+\textbf{Co-encadreur :} & Arlindo Veiga, University of Cape Verde \\
+\end{tabular}
+\end{center}
+\end{frame}
+
+\begin{frame}{Plan}
+\tableofcontents
+\end{frame}
+
+% ====================================================================
+\section{Introduction}
+% ====================================================================
+
+\begin{frame}{Un problème de terrain : les oiseaux ravageurs}
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\begin{itemize}
+\item Suède, 2000--2015 : 2\,194 plaintes, $\approx$34\,500\,t de
+récoltes endommagées
+\item Vallée du fleuve Sénégal (riz), 2003--2007 : $\approx$4,7 milliards
+de FCFA/an (7,1\,M€) de pertes
+\item \emph{Quelea quelea} : peut détruire une parcelle non protégée en
+quelques jours
+\end{itemize}
+\vspace{0.3cm}
+Méthodes traditionnelles (épouvantails, filets, répulsifs) : laborieuses,
+efficacité décroissante, parfois nocives pour l'environnement.
+\end{column}
+\begin{column}{0.4\textwidth}
+\centering
+\begin{tabular}{@{}p{2.1cm}p{2.3cm}@{}}
+\toprule
+Contexte & Perte rapportée \\
+\midrule
+Suède & 34\,500\,t \\
+Vallée du Sénégal & 4,7 Mds FCFA/an \\
+Afrique semi-aride & parcelle entière \\
+\bottomrule
+\end{tabular}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Du constat de terrain au verrou technique}
+\begin{center}
+\begin{tikzpicture}[
+  frame/.style={draw, thick, minimum width=2.2cm, minimum height=2.2cm},
+  lbl/.style={font=\scriptsize, align=center},
+  ]
+  \node[frame] (f1) at (0,0) {};
+  \fill (f1.center) circle (5pt);
+  \node[lbl, below=0.1cm of f1] {Oiseau proche\\grande taille apparente};
+
+  \node[frame] (f2) at (4.3,0) {};
+  \fill (f2.center) circle (2pt);
+  \node[lbl, below=0.1cm of f2] {Distance intermédiaire\\dissuasion possible};
+
+  \node[frame] (f3) at (8.6,0) {};
+  \fill (f3.center) circle (0.5pt);
+  \node[lbl, below=0.1cm of f3] {Oiseau lointain\\objet sous le seuil\\COCO (32\,px)};
+
+  \draw[-{Stealth[length=2.2mm]}, thick] (f1.east) -- node[above, font=\scriptsize] {distance croissante} (f3.west);
+\end{tikzpicture}
+\end{center}
+\vspace{0.2cm}
+Dissuader à temps $\Rightarrow$ détecter tôt $\Rightarrow$ détecter un
+objet de \textbf{quelques pixels} : la \emph{détection de petits objets},
+l'un des sous-problèmes les moins résolus de la détection d'objets en
+général.
+\end{frame}
+
+\begin{frame}{Problématique et questions de recherche}
+\textbf{Comment améliorer la capacité des architectures YOLO à détecter
+des objets de très petite taille apparente, sans sacrifier la vitesse
+d'inférence nécessaire à un déploiement en temps réel ?}
+
+\vspace{0.4cm}
+\begin{description}
+\item[Q1] Les modèles génériques suffisent-ils ? \hfill \scriptsize (ch.
+3)
+\item[Q2] Une modification architecturale ciblée suffit-elle ? \hfill
+\scriptsize (ch. 4)
+\item[Q3] Ce gain se généralise-t-il, et par quel mécanisme ? \hfill
+\scriptsize (ch. 5)
+\end{description}
+\end{frame}
+
+\begin{frame}{Trois contributions}
+\small
+\begin{tabular}{@{}p{0.8cm}p{4.3cm}p{3.6cm}p{2.6cm}@{}}
+\toprule
+ & Modification / protocole & Bancs d'essai & Statut \\
+\midrule
+C1 & YOLOv8 / Faster R-CNN / C3Det, résolution contrôlée & 3 jeux
+d'oiseaux & Publié (InterSol 2025) \\
+C2 & SPPF $\rightarrow$ GL-CAB (P5 de YOLO11) & VisDrone2019,
+MVA2023/SOD4SB & Accepté (CV4DC 2026) \\
+C3 & +Y11CCP, Y11SCC, Y11GLCCP, budget égal & DOTA v1.5, VisDrone2019,
+MVA2023/SOD4SB & En soumission \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+% ====================================================================
+\section{État de l'art}
+% ====================================================================
+
+\begin{frame}{Détection de petits objets : le défi}
+\begin{itemize}
+\item Seuil COCO : objet « petit » si son plus grand côté mesure moins de
+32\,px
+\item Les réductions de résolution successives (stride) du squelette
+diluent l'information utile à ces objets
+\item Mécanismes d'agrégation de contexte global-local : réponse
+architecturale la plus courante (SPPF, GL-CAB, PSWCA, CBAM...)
+\end{itemize}
+\vspace{0.3cm}
+\centering
+\includegraphics[height=3.6cm]{img/bancs_essai/object_sizes_overall.png}
+\end{frame}
+
+\begin{frame}{Bancs d'essai aériens et UAV utilisés}
+\centering
+\includegraphics[width=0.3\linewidth]{img/bancs_essai/dota_sample.png}\hfill
+\includegraphics[width=0.3\linewidth]{img/bancs_essai/visdrone_sample.png}\hfill
+\includegraphics[width=0.3\linewidth]{img/bancs_essai/mva_sample.png}
+
+\vspace{0.3cm}
+\small DOTA v1.5 \hfill VisDrone2019 \hfill MVA2023/SOD4SB
+\end{frame}
+
+% ====================================================================
+\section{C1 -- Modèles génériques vs. spécialisés}
+% ====================================================================
+
+\begin{frame}{C1 : objectif et données}
+\begin{itemize}
+\item Comparer YOLOv8, Faster R-CNN et C3Det sur des oiseaux à
+différentes résolutions apparentes
+\item D1 : haute résolution -- D2 : basse résolution -- D3 : mixte
+\item D1/D2 : même effectif exact d'images -- seule la taille apparente
+varie
+\end{itemize}
+\centering
+\includegraphics[width=0.75\linewidth]{img/paper1/fig_d1_examples.png}
+\end{frame}
+
+\begin{frame}{C1 : un renversement de classement}
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=3 by 1, horizontal sep=1.3cm},
+  width=4.6cm, height=4.6cm,
+  ymin=0, ymax=1.05,
+  symbolic x coords={D1, D2, D3},
+  xtick=data,
+  tick label style={font=\scriptsize},
+  nodes near coords, every node near coord/.append style={font=\tiny},
+  legend style={at={(0.5,1.5)}, anchor=north, legend columns=3,
+    draw=none, font=\scriptsize},
+  ]
+\nextgroupplot[ybar, bar width=5.5pt, title={Précision}, title style={font=\small}]
+\addplot coordinates {(D1,0.9615) (D2,0.7365) (D3,0.8490)};
+\addplot coordinates {(D1,0.90) (D2,0.5210) (D3,0.7105)};
+\addplot coordinates {(D1,0.88) (D2,0.9748) (D3,0.9274)};
+\legend{YOLOv8, Faster R-CNN, C3Det}
+\nextgroupplot[ybar, bar width=5.5pt, title={mAP@50}, title style={font=\small}]
+\addplot coordinates {(D1,0.9907) (D2,0.7373) (D3,0.8639)};
+\addplot coordinates {(D1,0.80) (D2,0.6572) (D3,0.7286)};
+\addplot coordinates {(D1,0.78) (D2,0.9840) (D3,0.8810)};
+\nextgroupplot[ybar, bar width=5.5pt, title={Rappel}, title style={font=\small}]
+\addplot coordinates {(D1,0.9688) (D2,0.7347) (D3,0.8517)};
+\addplot coordinates {(D1,0.82) (D2,0.4974) (D3,0.6587)};
+\addplot coordinates {(D1,0.80) (D2,0.9370) (D3,0.8685)};
+\end{groupplot}
+\end{tikzpicture}
+
+\vspace{0.2cm}
+\textbf{YOLOv8 domine sur D1 ; C3Det domine sur D2} : aucun modèle ne
+domine indépendamment de la taille apparente de la cible.
+\end{frame}
+
+% ====================================================================
+\section{C2 -- GL-YOLO11}
+% ====================================================================
+
+\begin{frame}{C2 : motivation}
+\begin{itemize}
+\item Le goulot d'étranglement P5 (SPPF) est le point où l'information
+relative aux petits objets est la plus susceptible d'avoir été perdue
+\item Idée : substituer SPPF par un mécanisme d'agrégation de contexte
+\textbf{global-local} (GL-CAB), sans changer la forme du tenseur
+\item Question Q2 : une substitution ciblée, confinée à un seul module,
+suffit-elle ?
+\end{itemize}
+\end{frame}
+
+\begin{frame}{GL-CAB : trois branches, un seul passage}
+\centering
+\includegraphics[height=6.3cm]{img/architectures/arch_gl_cab.pdf}
+\end{frame}
+
+\begin{frame}{C2 : résultats}
+\small
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering VisDrone2019\\[0.2cm]
+\begin{tabular}{lccc}
+\toprule
+ & YOLO11 & YOLO12 & GL-Y11 \\
+\midrule
+P & 58,25 & 58,82 & \textbf{60,50} \\
+R & 48,16 & 49,43 & \textbf{51,54} \\
+mAP50 & 50,30 & \textbf{51,42} & 51,07 \\
+mAP50:95 & 31,02 & 32,01 & \textbf{33,61} \\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering MVA2023/SOD4SB\\[0.2cm]
+\begin{tabular}{lccc}
+\toprule
+ & YOLO11 & YOLO12 & GL-Y11 \\
+\midrule
+P & 89,36 & 90,49 & \textbf{91,79} \\
+R & 76,25 & 76,40 & \textbf{78,01} \\
+mAP50 & \textbf{80,30} & 80,06 & \textbf{80,30} \\
+mAP50:95 & 38,87 & 38,62 & \textbf{39,18} \\
+\bottomrule
+\end{tabular}
+\end{column}
+\end{columns}
+\vspace{0.3cm}
+Gain net sur VisDrone2019, marginal sur MVA2023/SOD4SB -- \textbf{sans
+coût de calcul notable} (2,95\,M param., 80,6 FPS vs. 78,1 FPS pour
+YOLO11 sur VisDrone2019).
+\end{frame}
+
+\begin{frame}{C2 : limite -- un résultat préliminaire sur DOTA v1.5}
+\begin{itemize}
+\item Sous un budget d'entraînement alors incomplet : \textbf{aucun gain}
+(mAP@50:95 strictement identique à YOLO11)
+\item Ce gain se généralise-t-il à une troisième configuration, et à une
+seconde famille architecturale ?
+\end{itemize}
+\centering
+\vspace{0.3cm}
+\Large $\Rightarrow$ Contribution C3
+\end{frame}
+
+% ====================================================================
+\section{C3 -- Six architectures comparées}
+% ====================================================================
+
+\begin{frame}{C3 : objectifs}
+\begin{itemize}
+\item Compléter l'évaluation de GL-YOLO11 sur DOTA v1.5, budget
+d'entraînement \textbf{rigoureusement égal} pour toutes les architectures
+\item Réimplémenter une seconde famille architecturale indépendante :
+CCP-YOLO (Y11CCP), initialement validée sur l'inspection de surfaces en
+acier
+\item Proposer deux nouvelles architectures, Y11SCC et Y11GLCCP, pour
+isoler : \textbf{récursion} ou \textbf{champ réceptif} ?
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Six architectures, $640\times640$}
+\small
+\centering
+\begin{tabular}{@{}p{2.6cm}p{8.5cm}@{}}
+YOLO11 / YOLO12 & bases de référence \\[0.15cm]
+GL-YOLO11 & SPPF $\to$ GL-CAB (ch. 4) \\[0.15cm]
+Y11SCC & SPPF $\to$ SPPFCSPC\_CBAM (passage unique) \\[0.15cm]
+Y11CCP & squelette+tête+goulot $\to$ C3k2\_MSD / IAFM / PSWCA
+(\textbf{récursif}) \\[0.15cm]
+Y11GLCCP & idem Y11CCP mais PSWCA $\to$ GL\_PSWCA
+(\textbf{passage unique}) \\
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Y11GLCCP : squelette, cou et tête}
+\centering
+\includegraphics[height=6.3cm]{img/architectures/arch_y11glccp.pdf}
+\end{frame}
+
+\begin{frame}{C3 : résultats sur DOTA v1.5}
+\small
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Architecture & P & R & mAP@50 & mAP@50:95 & FPS \\
+\midrule
+YOLO11    & 72,8 & 61,0 & 65,9 & 42,8 & 78,6 \\
+YOLO12    & 71,3 & 61,4 & 65,5 & 42,3 & 55,0 \\
+GL-YOLO11 & \textbf{74,4} & 61,0 & \textbf{66,6} & \textbf{43,0} & 72,5 \\
+Y11CCP    & 72,5 & 61,3 & 66,2 & 42,8 & 24,4 \\
+Y11SCC    & 72,1 & \textbf{62,7} & 65,8 & 42,5 & 69,4 \\
+Y11GLCCP  & 72,0 & 61,1 & 65,2 & 42,5 & 24,4 \\
+\bottomrule
+\end{tabular}
+\vspace{0.3cm}
+
+\textbf{GL-YOLO11 est la meilleure des six}, une fois l'entraînement mené
+à son terme : le résultat négatif de C2 s'inverse.
+\end{frame}
+
+\begin{frame}{C3 : le compromis exactitude/débit}
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=3 by 1, horizontal sep=1.3cm},
+  width=4.5cm, height=5cm,
+  xlabel={FPS}, ylabel={mAP@50:95 (\%)},
+  tick label style={font=\tiny},
+  label style={font=\scriptsize},
+  ]
+\nextgroupplot[title={DOTA v1.5}, title style={font=\small},
+  xmin=0, xmax=90, ymin=41.5, ymax=43.5]
+\addplot[only marks, mark=*, mark size=1.4pt] coordinates {
+  (78.6,42.8) (55.0,42.3) (72.5,43.0) (24.4,42.8) (69.4,42.5) (24.4,42.5)
+};
+\node[font=\tiny, anchor=north, yshift=-1pt] at (axis cs:78.6,42.8) {Y11};
+\node[font=\tiny, anchor=west, xshift=1pt] at (axis cs:55.0,42.3) {Y12};
+\node[font=\tiny, anchor=south, yshift=1pt] at (axis cs:72.5,43.0) {GL};
+\node[font=\tiny, anchor=north] at (axis cs:69.4,42.5) {SCC};
+\node[font=\tiny, anchor=south] at (axis cs:24.4,42.8) {CCP};
+\node[font=\tiny, anchor=north] at (axis cs:24.4,42.5) {GLCCP};
+\nextgroupplot[title={VisDrone2019}, title style={font=\small},
+  xmin=0, xmax=90, ymin=19.5, ymax=22.5]
+\addplot[only marks, mark=*, mark size=1.4pt] coordinates {
+  (77.8,20.3) (55.0,20.4) (75.2,20.5) (23.8,21.7) (69.1,20.5) (24.6,21.8)
+};
+\node[font=\tiny, anchor=north, yshift=-1pt] at (axis cs:77.8,20.3) {Y11};
+\node[font=\tiny, anchor=south, yshift=1pt] at (axis cs:55.0,20.4) {Y12};
+\node[font=\tiny, anchor=south, yshift=1pt] at (axis cs:75.2,20.5) {GL};
+\node[font=\tiny, anchor=north] at (axis cs:69.1,20.5) {SCC};
+\node[font=\tiny, anchor=south east, xshift=-1pt] at (axis cs:23.8,21.7) {CCP};
+\node[font=\tiny, anchor=north west, xshift=1pt] at (axis cs:24.6,21.8) {GLCCP};
+\nextgroupplot[title={MVA2023/SOD4SB}, title style={font=\small},
+  xmin=0, xmax=70, ymin=13.8, ymax=16.0]
+\addplot[only marks, mark=*, mark size=1.4pt] coordinates {
+  (59.5,15.1) (44.9,14.7) (55.8,14.8) (22.0,14.4) (54.4,14.7) (22.4,15.4)
+};
+\node[font=\tiny, anchor=north, yshift=-1pt] at (axis cs:59.5,15.1) {Y11};
+\node[font=\tiny, anchor=south east, xshift=-1pt] at (axis cs:55.8,14.8) {GL};
+\node[font=\tiny, anchor=north west, xshift=1pt] at (axis cs:54.4,14.7) {SCC};
+\node[font=\tiny, anchor=east, xshift=-1pt] at (axis cs:44.9,14.7) {Y12};
+\node[font=\tiny, anchor=south] at (axis cs:22.0,14.4) {CCP};
+\node[font=\tiny, anchor=north] at (axis cs:22.4,15.4) {GLCCP};
+\end{groupplot}
+\end{tikzpicture}
+
+\small Aucune architecture ne domine les trois bancs d'essai
+simultanément.
+\end{frame}
+
+\begin{frame}{C3 : récursion contre champ réceptif}
+\begin{itemize}
+\item Y11CCP (PSWCA, récursif, 3 passages) vs. Y11GLCCP (GL\_PSWCA,
+passage unique, dilatation fixe)
+\item Champ réceptif cumulé calculé directement : $19\times19$ (PSWCA)
+contre $7\times7$ (GL\_PSWCA), carte P5 de $20\times20$ px
+\item \textbf{Y11GLCCP égale ou dépasse Y11CCP sur les trois bancs
+d'essai}, à $\approx$ un tiers du coût de calcul
+\end{itemize}
+\vspace{0.3cm}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=16pt,
+  width=0.6\linewidth, height=4cm,
+  ylabel={\scriptsize Ralentissement (/YOLO11)},
+  ymin=0, ymax=3.5,
+  symbolic x coords={YOLO11, YOLO12, GL-Y11, Y11SCC, Y11CCP, Y11GLCCP},
+  xtick=data,
+  x tick label style={rotate=20, anchor=east, font=\scriptsize},
+  tick label style={font=\scriptsize},
+  nodes near coords, every node near coord/.append style={font=\scriptsize},
+  ]
+\addplot[fill=blue!25] coordinates {(YOLO11,1.00) (YOLO12,1.39) (GL-Y11,1.06) (Y11SCC,1.12) (Y11CCP,3.08) (Y11GLCCP,3.02)};
+\end{axis}
+\end{tikzpicture}
+\end{frame}
+
+% ====================================================================
+\section{Discussion transversale}
+% ====================================================================
+
+\begin{frame}{Synthèse des trois contributions}
+\small
+\begin{tabular}{@{}p{0.8cm}@{\hspace{0.4cm}}p{4.3cm}@{\hspace{0.4cm}}p{5.0cm}@{}}
+\toprule
+ & Comparaison & Constat principal \\
+\midrule
+C1 & YOLOv8/FRCNN/C3Det, D1/D2/D3 & Classement renversé : aucun modèle ne
+domine \\
+C2 & YOLO11/YOLO12/GL-Y11, VisDrone/MVA & Gain net puis marginal : dépend
+du banc d'essai \\
+C3 & 6 architectures, 3 bancs d'essai, budget égal & Aucune n'est
+uniformément la meilleure ; passage unique $\approx$ récursion, 3$\times$
+moins cher \\
+\bottomrule
+\end{tabular}
+\vspace{0.4cm}
+
+Chaque question reçoit une réponse \textbf{positive dans son principe},
+mais \textbf{négative dans sa généralité}.
+\end{frame}
+
+\begin{frame}{La dépendance au banc d'essai, un résultat robuste}
+Le même constat apparaît sous trois protocoles différents :
+\begin{itemize}
+\item C1 : la taille apparente de la cible (D1 vs. D2)
+\item C2 : le banc d'essai dans son ensemble (VisDrone2019 vs.
+MVA2023/SOD4SB)
+\item C3 : un troisième banc d'essai (DOTA v1.5), sous budget égal
+\end{itemize}
+\vspace{0.3cm}
+GL-YOLO11 meilleure sur DOTA v1.5 ; Y11GLCCP meilleure sur VisDrone2019 et
+MVA2023/SOD4SB -- l'inverse l'une de l'autre.
+\end{frame}
+
+\begin{frame}{Substitution ciblée contre refonte complète}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=18pt,
+  width=0.72\linewidth, height=5.2cm,
+  ylabel={Ralentissement moyen (/YOLO11)},
+  ymin=0, ymax=3.5,
+  symbolic x coords={YOLO11, YOLO12, GL-YOLO11, Y11SCC, Y11CCP, Y11GLCCP},
+  xtick=data,
+  x tick label style={rotate=20, anchor=east, font=\small},
+  nodes near coords, every node near coord/.append style={font=\scriptsize},
+  ]
+\addplot[fill=blue!25] coordinates {(YOLO11,1.00) (YOLO12,1.39) (GL-YOLO11,1.06) (Y11SCC,1.12) (Y11CCP,3.08) (Y11GLCCP,3.02)};
+\end{axis}
+\end{tikzpicture}
+
+\small Un seul module bien choisi peut égaler, voire dépasser, une
+refonte beaucoup plus étendue -- sans en payer le coût.
+\end{frame}
+
+\begin{frame}{Le rôle, longtemps implicite, de la résolution d'entrée}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=18pt,
+  width=0.68\linewidth, height=4.6cm,
+  ylabel={\small Gain mAP@50:95 GL-Y11 (pts)},
+  ymin=-0.6, ymax=3.0,
+  symbolic x coords={VisDrone2019, MVA2023/SOD4SB},
+  xtick=data,
+  enlarge x limits=0.4,
+  nodes near coords, every node near coord/.append style={font=\scriptsize},
+  legend style={at={(0.5,1.15)}, anchor=south, legend columns=-1,
+    font=\scriptsize, draw=none},
+  ]
+\addplot[fill=blue!55] coordinates {(VisDrone2019,2.59) (MVA2023/SOD4SB,0.31)};
+\addplot[fill=orange!55] coordinates {(VisDrone2019,0.2) (MVA2023/SOD4SB,-0.3)};
+\legend{$1280\times1280$, $640\times640$}
+\draw[dashed] (axis cs:VisDrone2019,0) -- (axis cs:MVA2023/SOD4SB,0);
+\end{axis}
+\end{tikzpicture}
+
+\small Le gain de GL-YOLO11 se réduit fortement -- et change de signe --
+quand la résolution passe de $1280\times1280$ à $640\times640$.
+\end{frame}
+
+\begin{frame}{Retour au cas d'usage applicatif}
+MVA2023/SOD4SB : le banc d'essai le plus proche du cas d'usage (oiseaux
+captés par drone).
+\begin{itemize}
+\item GL-YOLO11 : gain marginal, \textbf{quasi gratuit}
+\item Y11GLCCP : gain net sur les quatre métriques, mais pénalité de
+débit $\approx3\times$
+\end{itemize}
+\vspace{0.3cm}
+$\Rightarrow$ Tension entre l'architecture la plus bénéfique et la
+contrainte de ressources limitées du déploiement rural visé.
+\end{frame}
+
+% ====================================================================
+\section{Conclusion et perspectives}
+% ====================================================================
+
+\begin{frame}{Synthèse des contributions}
+\begin{itemize}
+\item \textbf{C1} : un détecteur spécialisé peut aider -- mais l'écart
+dépend entièrement de la taille apparente de la cible
+\item \textbf{C2} : une modification ciblée d'un seul module peut
+combler cet écart, sans coût de calcul notable -- mais pas uniformément
+\item \textbf{C3} : ce bénéfice se généralise partiellement à une seconde
+famille architecturale, et provient du \textbf{champ réceptif}, plus que
+de la récursion qui l'atteint
+\end{itemize}
+\vspace{0.3cm}
+\textbf{Aucune architecture testée ne s'impose uniformément,
+indépendamment du régime de densité et d'échelle visé.}
+\end{frame}
+
+\begin{frame}{Limites globales}
+\begin{itemize}
+\item Évaluation sur la seule scission de validation
+\item Absence de réplication multi-graines
+\item Aucune ablation par composant
+\item Aucun test de généralisation inter-domaines
+\item Aucune validation sur matériel embarqué représentatif
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Perspectives de recherche}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\textbf{Court terme}
+\begin{itemize}
+\small
+\item Achever le balayage à $1280\times1280$
+\item Ablation par branche (GL-CAB, C3k2\_MSD, IAFM, PSWCA)
+\item Variance multi-graines
+\item Décomposition par taille d'objet
+\item Faire varier le taux de dilatation à coût fixé
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\textbf{Long terme}
+\begin{itemize}
+\small
+\item Validation sur matériel embarqué
+\item Généralisation inter-domaines
+\item Autres échelles de modèle (small, medium)
+\item Système complet de détection et de dissuasion
+\item Validation de terrain, champs de riz du Sénégal
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Mot de la fin}
+\centering
+\large
+Il n'existe probablement pas de solution architecturale universelle à la
+détection de petits objets --
+
+\vspace{0.3cm}
+mais un ensemble de compromis dont le bon arbitrage dépend du domaine
+cible et du budget de calcul disponible.
+\end{frame}
+
+\begin{frame}[standout]
+Merci de votre attention.
+
+\vspace{0.5cm}
+\large Questions ?
+\end{frame}
+
+\end{document}
