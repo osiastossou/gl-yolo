@@ -734,6 +734,72 @@ travers les trois bancs d'essai : le choix pertinent parmi les six dépend
 du régime de densité et d'échelle du domaine cible et du budget de calcul
 disponible.
 
+La figure~\ref{fig:p3-pareto} superpose les deux axes de la
+figure~\ref{fig:p3-synthese-map} (mAP@50:95) et de la
+figure~\ref{fig:p3-fps} (FPS) sous la forme d'un nuage de points
+exactitude/débit, un par architecture et par banc d'essai, qui rend
+immédiatement visible la frontière de compromis atteignable par les six
+architectures de ce chapitre.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=3 by 1, horizontal sep=1.6cm},
+  width=5.6cm, height=6.2cm,
+  xlabel={FPS}, ylabel={mAP@50:95 (\%)},
+  tick label style={font=\scriptsize},
+  label style={font=\scriptsize},
+  ]
+\nextgroupplot[title={DOTA v1.5}, title style={font=\small},
+  xmin=0, xmax=90, ymin=41.5, ymax=43.5]
+\addplot[only marks, mark=*, mark size=1.6pt] coordinates {
+  (78.6,42.8) (55.0,42.3) (72.5,43.0) (24.4,42.8) (69.4,42.5) (24.4,42.5)
+};
+\node[font=\tiny, anchor=north, yshift=-1pt] at (axis cs:78.6,42.8) {YOLO11};
+\node[font=\tiny, anchor=west, xshift=1pt] at (axis cs:55.0,42.3) {YOLO12};
+\node[font=\tiny, anchor=south, yshift=1pt] at (axis cs:72.5,43.0) {GL};
+\node[font=\tiny, anchor=north] at (axis cs:69.4,42.5) {SCC};
+\node[font=\tiny, anchor=south] at (axis cs:24.4,42.8) {CCP};
+\node[font=\tiny, anchor=north] at (axis cs:24.4,42.5) {GLCCP};
+\nextgroupplot[title={VisDrone2019}, title style={font=\small},
+  xmin=0, xmax=90, ymin=19.5, ymax=22.5]
+\addplot[only marks, mark=*, mark size=1.6pt] coordinates {
+  (77.8,20.3) (55.0,20.4) (75.2,20.5) (23.8,21.7) (69.1,20.5) (24.6,21.8)
+};
+\node[font=\tiny, anchor=north, yshift=-1pt] at (axis cs:77.8,20.3) {YOLO11};
+\node[font=\tiny, anchor=south, yshift=1pt] at (axis cs:55.0,20.4) {YOLO12};
+\node[font=\tiny, anchor=south, yshift=1pt] at (axis cs:75.2,20.5) {GL};
+\node[font=\tiny, anchor=north] at (axis cs:69.1,20.5) {SCC};
+\node[font=\tiny, anchor=south east, xshift=-1pt] at (axis cs:23.8,21.7) {CCP};
+\node[font=\tiny, anchor=north west, xshift=1pt] at (axis cs:24.6,21.8) {GLCCP};
+\nextgroupplot[title={MVA2023/SOD4SB}, title style={font=\small},
+  xmin=0, xmax=70, ymin=13.8, ymax=16.0]
+\addplot[only marks, mark=*, mark size=1.6pt] coordinates {
+  (59.5,15.1) (44.9,14.7) (55.8,14.8) (22.0,14.4) (54.4,14.7) (22.4,15.4)
+};
+\node[font=\tiny, anchor=north, yshift=-1pt] at (axis cs:59.5,15.1) {YOLO11};
+\node[font=\tiny, anchor=south east, xshift=-1pt] at (axis cs:55.8,14.8) {GL};
+\node[font=\tiny, anchor=north west, xshift=1pt] at (axis cs:54.4,14.7) {SCC};
+\node[font=\tiny, anchor=east, xshift=-1pt] at (axis cs:44.9,14.7) {YOLO12};
+\node[font=\tiny, anchor=south] at (axis cs:22.0,14.4) {CCP};
+\node[font=\tiny, anchor=north] at (axis cs:22.4,15.4) {GLCCP};
+\end{groupplot}
+\end{tikzpicture}
+\caption{Compromis exactitude (mAP@50:95) / débit (FPS) des six
+architectures sur les trois bancs d'essai, $640\times640$ (mêmes valeurs
+que les tableaux~\ref{tab:p3-dota}--\ref{tab:p3-mva}). Sur DOTA v1.5,
+GL-YOLO11 (GL) occupe le coin supérieur droit, dominant simultanément en
+exactitude et en débit parmi les architectures non élémentaires. Sur
+VisDrone2019 et MVA2023/SOD4SB, Y11GLCCP (GLCCP) atteint la meilleure
+exactitude mais au débit le plus faible avec Y11CCP (CCP) : la frontière
+de compromis n'a, sur ces deux bancs d'essai, pas de point qui domine à
+la fois en exactitude et en débit parmi les architectures non
+élémentaires -- une illustration directe du constat de la
+section~\ref{sec:p3-synthese-resultats}.}
+\label{fig:p3-pareto}
+\end{figure}
+
 \section{Discussion}
 \label{sec:p3-discussion}
 
