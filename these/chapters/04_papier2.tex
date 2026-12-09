@@ -185,6 +185,42 @@ annoncée en introduction de ce chapitre et appliquée de façon identique aux
 deux autres contributions architecturales de cette thèse
 (chapitre~\ref{chap:papier3}).
 
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, minimum width=1.9cm, minimum height=0.85cm, font=\small, align=center},
+  rm/.style={box, draw=red!60!black, fill=red!8, text=red!60!black},
+  new/.style={box, draw=blue!55!black, fill=blue!8, text=blue!55!black},
+  arr/.style={->, >={Stealth[length=2mm]}},
+  node distance=0.5cm
+  ]
+  \node[box] (bb1) {Squelette};
+  \node[rm, right=of bb1] (sppf) {SPPF};
+  \node[box, right=of sppf] (psa1) {C2PSA};
+  \node[box, right=of psa1] (neck1) {Cou + tête};
+  \draw[arr] (bb1) -- (sppf);
+  \draw[arr] (sppf) -- (psa1);
+  \draw[arr] (psa1) -- (neck1);
+  \node[font=\small, left=0.3cm of bb1, align=right] {YOLO11\\(référence)};
+
+  \node[box, below=0.9cm of bb1] (bb2) {Squelette};
+  \node[new, right=of bb2] (glcab) {GL-CAB};
+  \node[box, right=of glcab] (psa2) {C2PSA};
+  \node[box, right=of psa2] (neck2) {Cou + tête};
+  \draw[arr] (bb2) -- (glcab);
+  \draw[arr] (glcab) -- (psa2);
+  \draw[arr] (psa2) -- (neck2);
+  \node[font=\small, left=0.3cm of bb2, align=right] {GL-YOLO11};
+
+  \draw[dashed, gray] (sppf.south) -- (glcab.north);
+\end{tikzpicture}
+\caption{Substitution opérée par GL-YOLO11 : seul le bloc SPPF du goulot
+d'étranglement P5 (en rouge) est remplacé par GL-CAB (en bleu) ; le
+squelette en amont, C2PSA, le cou et la tête en aval restent strictement
+identiques à YOLO11.}
+\label{fig:p2-substitution}
+\end{figure}
+
 \subsection{Formalisation de GL-CAB}
 \label{sec:p2-formalisation}
 
@@ -300,7 +336,10 @@ petits objets propre à cette publication -- 60,2\,\% des instances
 d'entraînement et 67,8\,\% des instances de validation sous le seuil
 $32^2$\,px$^2$ de l'équation~\ref{eq:coco-size-def} -- diffère légèrement
 de la mesure globale (entraînement et validation confondus) rapportée à la
-figure~\ref{fig:art-object-sizes} (61,3\,\%) : l'écart provient du
+figure~\ref{fig:art-object-sizes} (61,3\,\%), mais rejoint de très près la
+mesure par scission effectuée indépendamment pour cette thèse
+(figure~\ref{fig:art-object-sizes-split}a : 60,5\,\% à l'entraînement,
+68,6\,\% à la validation) : l'écart avec la mesure globale provient du
 découpage par scission plutôt que d'une divergence de méthode, les deux
 mesures appliquant la même définition par aire. Pour MVA2023/SOD4SB, la
 publication d'origine du jeu de données~\cite{kondo2023mva} comporte

@@ -71,6 +71,44 @@ lignée : convolutions empilées, regroupement spatial progressif, et
 connexions de contournement partielles ou totales pour préserver le flux
 de gradient et de caractéristiques.
 
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, minimum width=3.0cm, minimum height=0.9cm, font=\small, align=center},
+  node distance=0.6cm and 3.6cm,
+  >={Stealth[length=2.2mm]}
+  ]
+  \node (in1) {Entrée};
+  \node[box, below=of in1] (a1) {Conv $3\times3$\\ + ReLU};
+  \node[box, below=of a1] (b1) {Conv $3\times3$};
+  \node (out1) [below=of b1] {Sortie};
+  \draw[->] (in1) -- (a1);
+  \draw[->] (a1) -- (b1);
+  \draw[->] (b1) -- (out1);
+  \node[font=\small\itshape, below=0.15cm of out1] {(a) bloc convolutif simple};
+
+  \node (in2) [right=of in1] {Entrée};
+  \node[box, below=of in2] (a2) {Conv $3\times3$\\ + ReLU};
+  \node[box, below=of a2] (b2) {Conv $3\times3$};
+  \node[draw, circle, below=of b2, inner sep=1pt, font=\small] (add) {$+$};
+  \node (out2) [below=of add] {Sortie};
+  \draw[->] (in2) -- (a2);
+  \draw[->] (a2) -- (b2);
+  \draw[->] (b2) -- (add);
+  \draw[->] (add) -- (out2);
+  \draw[->] (in2.east) -- ++(0.9cm,0) |- (add.east);
+  \node[font=\small\itshape, below=0.15cm of out2] {(b) bloc résiduel (ResNet)};
+\end{tikzpicture}
+\caption{Bloc convolutif simple (a) et bloc résiduel de
+ResNet~\cite{he2016resnet} (b) : la connexion de contournement additive
+permet au gradient de se propager directement vers les couches
+antérieures sans traverser les deux convolutions intermédiaires -- un
+principe que CSPNet (section~\ref{sec:art-petits-objets}) reprend sous
+forme de contournement partiel (une fraction seulement des canaux) plutôt
+que total.}
+\label{fig:resnet-block}
+\end{figure}
+
 \subsection{De la classification à la détection : boîtes englobantes, ancres et suppression non maximale}
 \label{sec:art-detection-task}
 
@@ -120,6 +158,44 @@ les petits objets, dont la régression de boîte est, toutes choses égales
 par ailleurs, plus sensible à une erreur de quelques pixels qu'une boîte
 de grande taille.
 
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.46\linewidth}
+\centering
+\begin{tikzpicture}[scale=0.85]
+\foreach \x in {0,1,2,3,4} {\foreach \y in {0,1,2,3} {\fill[gray!50] (\x,\y) circle (0.03);}}
+\draw[blue!70!black, thick] (1.6,1.1) rectangle (2.4,1.9);
+\draw[orange!80!black, thick, dashed] (1.3,1.35) rectangle (2.7,1.65);
+\draw[red!70!black, thick, dash dot] (1.75,0.7) rectangle (2.25,2.3);
+\fill[black] (2,1.5) circle (0.035);
+\node[font=\scriptsize, align=center, below] at (2,-0.3) {trois ancres de ratios différents\\à une même position de la carte};
+\end{tikzpicture}
+\caption{Ancres prédéfinies : plusieurs boîtes de référence (carrée,
+large, haute) sont disposées à chaque position de la carte de
+caractéristiques, et le réseau prédit un écart par rapport à chacune.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.46\linewidth}
+\centering
+\begin{tikzpicture}[scale=0.85]
+\draw[blue!70!black, thick] (0.3,0.4) rectangle (2.6,2.6);
+\node[blue!70!black, font=\scriptsize] at (1.45,2.8) {0,92};
+\draw[gray!70, thick, dashed] (0.7,0.7) rectangle (2.9,2.3);
+\node[gray!70, font=\scriptsize] at (3.25,2.3) {0,78};
+\draw[gray!70, thick, dashed] (0.1,0.9) rectangle (2.2,2.9);
+\node[gray!70, font=\scriptsize] at (2.5,2.9) {0,65};
+\node[font=\scriptsize, align=center, below] at (1.5,-0.3) {même objet : trois prédictions redondantes\\(score de confiance indiqué)};
+\end{tikzpicture}
+\caption{Suppression non maximale (NMS) : parmi les boîtes qui se
+chevauchent au-delà d'un seuil d'IoU pour un même objet, seule celle de
+confiance maximale (0,92, trait plein) est conservée, les autres (grisées,
+pointillés) sont éliminées.}
+\end{subfigure}
+\caption{De la prédiction brute à la boîte finale : paramétrisation par
+ancres (a) et suppression de la redondance par NMS (b).}
+\label{fig:anchors-nms}
+\end{figure}
+
 \subsection{Métriques d'évaluation de la détection d'objets}
 \label{sec:art-metriques}
 
@@ -133,7 +209,31 @@ avec une boîte de vérité terrain, mesuré par l'intersection sur union
 \mathrm{IoU}(B_p, B_g) = \frac{\mathrm{aire}(B_p \cap B_g)}{\mathrm{aire}(B_p \cup B_g)},
 \end{equation}
 où $B_p$ est la boîte prédite et $B_g$ la boîte de vérité terrain,
-dépasse un seuil fixé (typiquement 0,5). À partir de ce critère, chaque
+dépasse un seuil fixé (typiquement 0,5).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=1.05]
+\draw[very thick, blue!65!black] (0,0) rectangle (3.2,2.4);
+\node[blue!65!black] at (0.45,2.68) {$B_g$};
+\draw[very thick, dashed, red!70!black] (1.5,1.0) rectangle (4.5,3.3);
+\node[red!70!black] at (4.15,3.58) {$B_p$};
+\begin{scope}
+  \clip (0,0) rectangle (3.2,2.4);
+  \fill[orange, opacity=0.45] (1.5,1.0) rectangle (4.5,3.3);
+\end{scope}
+\node[font=\small] at (2.1,1.25) {$B_p \cap B_g$};
+\end{tikzpicture}
+\caption{Intersection sur union (IoU) entre la boîte de vérité terrain
+$B_g$ et la boîte prédite $B_p$ : la région ombrée est leur intersection,
+et l'union recouvre l'ensemble de la surface des deux boîtes. Un IoU
+proche de 1 indique un recouvrement quasi parfait ; un IoU proche de 0,
+deux boîtes qui se chevauchent à peine -- un seuil de 0,5 ou plus est
+requis pour qu'une détection soit jugée correcte.}
+\label{fig:iou-diagram}
+\end{figure}
+
+À partir de ce critère, chaque
 prédiction est classée vrai positif (VP), faux positif (FP) ou faux
 négatif (FN, une vérité terrain non détectée), ce qui donne la
 \textbf{précision} (la proportion des détections produites qui sont
@@ -196,6 +296,42 @@ apprises sur une distribution de tailles d'objets différente de celle du
 domaine cible -- raison pour laquelle Scale Match~\cite{yu2020tinyperson}
 (section~\ref{sec:art-aerien}) agit en amont du transfert lui-même,
 plutôt que de chercher à le remplacer.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  layer/.style={draw, minimum width=1.3cm, minimum height=1.1cm, font=\scriptsize, align=center},
+  >={Stealth[length=2mm]}
+  ]
+  \node[layer, fill=blue!15] (l1) at (0,0) {Couche 1\\(contours)};
+  \node[layer, fill=blue!25] (l2) at (1.5,0) {Couche 2\\(textures)};
+  \node[layer, fill=blue!40] (l3) at (3.0,0) {Couche 3};
+  \node[layer, fill=orange!35] (l4) at (4.5,0) {Couche 4};
+  \node[layer, fill=orange!55] (l5) at (6.0,0) {Couche 5\\(tête)};
+  \draw[->] (l1) -- (l2);
+  \draw[->] (l2) -- (l3);
+  \draw[->] (l3) -- (l4);
+  \draw[->] (l4) -- (l5);
+  \node[font=\small, left=0.4cm of l1] (src) {Entrée};
+  \draw[->] (src) -- (l1);
+  \node[font=\small, right=0.4cm of l5] (dst) {Sortie};
+  \draw[->] (l5) -- (dst);
+  \draw[decorate, decoration={brace, amplitude=5pt}, blue!50!black] (-0.65,-0.75) -- (3.65,-0.75)
+    node[midway, below=5pt, font=\scriptsize, align=center, text=blue!50!black, text width=4.2cm]
+    {transférées depuis la tâche source (ImageNet ou COCO) sans réentraînement};
+  \draw[decorate, decoration={brace, amplitude=5pt}, orange!70!black] (3.75,-0.75) -- (6.65,-0.75)
+    node[midway, below=5pt, font=\scriptsize, align=center, text=orange!70!black, text width=2.9cm]
+    {réentraînées (\emph{fine-tuning}) sur la tâche cible};
+\end{tikzpicture}
+\caption{Principe de l'apprentissage par transfert : les premières
+couches du réseau, qui encodent des motifs visuels génériques (contours,
+textures), sont transférées telles quelles depuis la tâche source, tandis
+que les couches les plus profondes, plus spécifiques à la tâche, sont
+réentraînées sur les données cibles -- un découpage illustratif, le point
+de bascule effectif entre couches gelées et réentraînées variant selon la
+proximité entre tâche source et tâche cible.}
+\label{fig:transfer-learning}
+\end{figure}
 
 \section{Lutte contre les oiseaux ravageurs : des méthodes traditionnelles à la vision par ordinateur}
 \label{sec:art-oiseaux}
@@ -404,6 +540,42 @@ la contrainte de déploiement en temps réel sur du matériel contraint
 identifiée au chapitre~\ref{chap:intro}, qui oriente plutôt ce travail
 vers la famille YOLO.
 
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, minimum width=2.15cm, minimum height=0.85cm, font=\scriptsize, align=center},
+  arr/.style={->, >={Stealth[length=2mm]}},
+  node distance=0.45cm
+  ]
+  \node[box] (i1) {Image};
+  \node[box, right=of i1] (b1) {Squelette\\(caractéristiques)};
+  \node[box, right=of b1] (r1) {Propositions\\de régions (RPN)};
+  \node[box, right=of r1] (p1) {\emph{ROI pooling}};
+  \node[box, right=of p1] (c1) {Classification\\+ régression};
+  \draw[arr] (i1) -- (b1);
+  \draw[arr] (b1) -- (r1);
+  \draw[arr] (r1) -- (p1);
+  \draw[arr] (p1) -- (c1);
+  \node[font=\small, left=0.3cm of i1, align=right] {Deux\\étages};
+
+  \node[box, below=0.9cm of i1] (i2) {Image};
+  \node[box, right=of i2] (b2) {Squelette\\(caractéristiques)};
+  \node[box, right=of b2, minimum width=3.0cm] (g2) {Grille dense de prédictions\\(boîtes + classes)};
+  \node[box, right=of g2] (n2) {Suppr.\ non\\maximale (NMS)};
+  \draw[arr] (i2) -- (b2);
+  \draw[arr] (b2) -- (g2);
+  \draw[arr] (g2) -- (n2);
+  \node[font=\small, left=0.3cm of i2, align=right] {Un seul\\passage};
+\end{tikzpicture}
+\caption{Schéma de principe des détecteurs à deux étages (haut, ex.
+Faster R-CNN) et à un seul passage (bas, ex. YOLO) : les premiers
+isolent une étape explicite de proposition de régions avant
+classification, les seconds prédisent directement, en un seul passage du
+réseau, un ensemble dense de boîtes et de classes, la redondance étant
+ensuite résolue par suppression non maximale.}
+\label{fig:detector-pipelines}
+\end{figure}
+
 \subsection{Le concept fondateur de YOLOv1 : la détection comme régression unique}
 \label{sec:art-yolov1-concept}
 
@@ -589,6 +761,20 @@ combinée à un réseau de fusion de caractéristiques bidirectionnel
 d'architectures, se concentrant sur les variantes dérivées de YOLO11, qui
 restent la référence dominante pour le déploiement temps réel en
 imagerie aérienne et UAV.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.68\linewidth]{img/architectures/arch_yolo12.pdf}
+\caption{Topologie squelette/cou/tête de YOLO12~\cite{tian2025yolov12}. Par
+rapport à YOLO11 (figure~\ref{fig:yolo11-lit}), les blocs C3k2 des deux
+dernières étapes du squelette et des points de fusion du cou sont
+remplacés par des blocs A2C2f centrés sur l'attention par zones -- une
+redéfinition plus étendue du squelette que la seule substitution d'un
+module au goulot d'étranglement pratiquée par les contributions de cette
+thèse (chapitre~\ref{chap:papier2}, discussion en
+section~\ref{sec:p2-discussion}).}
+\label{fig:yolo12-lit}
+\end{figure}
 
 Le tableau~\ref{tab:art-yolo-evolution} récapitule cette évolution
 version par version, en indiquant pour chacune le changement principal
@@ -796,6 +982,21 @@ utilisés par C3k2\_MSD dans CCP-YOLO (section suivante), où il est
 appliqué à des branches de taux de dilatation différents plutôt que de
 profondeurs différentes.
 
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{img/architectures/arch_drb.pdf}
+\caption{Principe du bloc de reparamétrisation dilatée : plusieurs
+branches convolutives parallèles, à taille de noyau et taux de dilatation
+différents (perspective « structure »), sont entraînées simultanément
+puis fusionnées algébriquement, par linéarité de la convolution, en une
+unique convolution équivalente à motif de poids structurellement épars
+(perspective « paramètres ») -- le même principe de reparamétrisation que
+RepVGG~\cite{ding2021repvgg}, appliqué ici à des branches de dilatation
+plutôt que de taille de noyau, tel que repris par C3k2\_MSD dans
+CCP-YOLO~\cite{xiao2026ccpyolo}.}
+\label{fig:drb}
+\end{figure}
+
 \textbf{GL-CAB.} Bao et Huang~\cite{bao2023ddcls} proposent le
 \emph{Global--Local Combined Attention Block}, qui combine trois branches
 plutôt que deux : une branche d'extraction locale (LFE), deux
@@ -929,6 +1130,42 @@ chapitre~\ref{chap:papier3} pour DOTA v1.5, consiste au contraire à
 découper l'image en tuiles qui se recouvrent partiellement, préservant
 ainsi la taille apparente des objets au prix d'instances dupliquées aux
 bords de tuiles.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.46\linewidth}
+\centering
+\begin{tikzpicture}[scale=0.9]
+\draw[thick] (0,0) rectangle (4,3);
+\foreach \x in {1.3,2.7} {\draw[gray] (\x,0) -- (\x,3);}
+\foreach \y in {1,2} {\draw[gray] (0,\y) -- (4,\y);}
+\foreach \x in {1.1,2.5} {\draw[orange, opacity=0.5, fill=orange, fill opacity=0.15] (\x,0) rectangle (\x+0.4,3);}
+\foreach \y in {0.9,1.9} {\draw[orange, opacity=0.5, fill=orange, fill opacity=0.15] (0,\y) rectangle (4,\y+0.2);}
+\end{tikzpicture}
+\caption{Découpage en tuiles avec recouvrement (bandes orangées) : un
+objet à cheval sur deux tuiles est dupliqué plutôt que coupé.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.46\linewidth}
+\centering
+\begin{tikzpicture}[scale=0.9]
+\draw[dashed, blue!60!black, thick] (0.3,0.5) rectangle (3.4,2.6);
+\node[blue!60!black, font=\small] at (1.85,2.85) {boîte axée sur les axes};
+\fill[gray!60, rotate around={28:(1.85,1.55)}] (0.7,1.2) rectangle (3.0,1.9);
+\draw[very thick, red!70!black, rotate around={28:(1.85,1.55)}] (0.7,1.2) rectangle (3.0,1.9);
+\node[red!70!black, font=\small, rotate=28] at (1.85,1.95) {\rotatebox{-28}{boîte orientée}};
+\end{tikzpicture}
+\caption{Objet allongé orienté en diagonale (gris) : la boîte axée sur
+les axes (bleu, pointillés) inclut une large proportion de fond, que la
+boîte orientée (rouge) élimine.}
+\end{subfigure}
+\caption{Deux difficultés propres à l'imagerie aérienne : le découpage en
+tuiles des images de grande taille (a), et la nécessité de boîtes
+englobantes orientées pour les objets dont l'angle n'est pas contraint
+par la gravité et le point de vue (b, pratiquée par DOTA v1.5,
+section~\ref{sec:art-bancs}).}
+\label{fig:aerien-difficultes}
+\end{figure}
 
 \textbf{Des objets orientés plutôt qu'axés sur les axes de l'image.} Vu
 depuis le sol, un véhicule ou un piéton a une orientation relativement
@@ -1137,6 +1374,42 @@ suffisamment distincts du même continuum de difficulté pour que les
 résultats du chapitre~\ref{chap:papier3} puissent distinguer un gain
 architectural spécifique à un régime donné d'un gain plus généralement
 transférable.
+
+La figure~\ref{fig:art-object-sizes} agrège les scissions d'entraînement
+et de validation ; il est également informatif de les distinguer, dans la
+mesure où les contributions architecturales de cette thèse sont évaluées
+sur la scission de validation (chapitres~\ref{chap:papier2}
+et~\ref{chap:papier3}). La figure~\ref{fig:art-object-sizes-split} détaille
+cette répartition séparément pour chaque scission et chaque banc d'essai.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{img/bancs_essai/object_sizes_visdrone_split.png}
+\caption{VisDrone2019}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{img/bancs_essai/object_sizes_mva_split.png}
+\caption{MVA2023/SOD4SB}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\includegraphics[width=\linewidth]{img/bancs_essai/object_sizes_dota_split.png}
+\caption{DOTA v1.5}
+\end{subfigure}
+\caption{Part des instances petites, moyennes et grandes, scissions
+d'entraînement et de validation distinguées. La hiérarchie de difficulté
+entre bancs d'essai (figure~\ref{fig:art-object-sizes}) se retrouve dans
+les deux scissions prises séparément, et l'écart entre entraînement et
+validation reste modéré pour les trois bancs d'essai -- à l'exception
+notable de VisDrone2019, où la part de petits objets augmente
+sensiblement de l'entraînement (60,5\,\%) à la validation (68,6\,\%),
+cohérent avec la valeur de 67,8\,\% rapportée indépendamment pour cette
+même scission par la publication à l'origine du
+chapitre~\ref{chap:papier2}~\cite{tossou2026glyolo11}.}
+\label{fig:art-object-sizes-split}
+\end{figure}
 
 \section{Synthèse et positionnement de la thèse}
 \label{sec:art-synthese}

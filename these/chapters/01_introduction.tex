@@ -322,3 +322,32 @@ oiseaux ravageurs qui a motivé ce travail, au-delà des bancs d'essai
 génériques utilisés pour construire et valider la capacité de détection
 de petits objets développée dans les chapitres~\ref{chap:papier2}
 et~\ref{chap:papier3}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  ch/.style={draw, rounded corners, minimum width=2.6cm, minimum height=1cm, font=\scriptsize, align=center},
+  contrib/.style={ch, fill=blue!12},
+  >={Stealth[length=2mm]}
+  ]
+  \node[ch] (c1) at (0,0) {Ch. 1\\Introduction};
+  \node[ch] (c2) at (3,0) {Ch. 2\\État de l'art};
+  \node[contrib] (c3) at (6,0) {Ch. 3 -- C1\\comparaison de\\modèles génériques};
+  \node[contrib] (c4) at (9,0) {Ch. 4 -- C2\\GL-YOLO11};
+  \node[contrib] (c5) at (9,-2) {Ch. 5 -- C3\\six architectures\\comparées};
+  \node[ch] (c6) at (6,-2) {Ch. 6\\Discussion};
+  \node[ch] (c7) at (3,-2) {Ch. 7\\Conclusion};
+  \draw[->] (c1) -- (c2);
+  \draw[->] (c2) -- (c3);
+  \draw[->] (c3) -- (c4);
+  \draw[->] (c4) -- (c5);
+  \draw[->] (c5) -- (c6);
+  \draw[->] (c6) -- (c7);
+\end{tikzpicture}
+\caption{Plan de la thèse : les trois contributions C1, C2 et C3 (en
+bleu, chapitres~\ref{chap:papier1} à~\ref{chap:papier3}) s'enchaînent
+chronologiquement et logiquement entre l'état de l'art
+(chapitre~\ref{chap:etat-art}) et la discussion transversale qui les relie
+(chapitre~\ref{chap:discussion}).}
+\label{fig:intro-plan}
+\end{figure}
