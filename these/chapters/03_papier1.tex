@@ -77,6 +77,49 @@ apparente de l'oiseau reste la différence la plus saillante entre les
 deux configurations plutôt qu'un effet de taille d'échantillon ou de
 déséquilibre de classe confondu avec elle.
 
+La figure~\ref{fig:p1-pipeline} schématise l'ensemble de la chaîne de
+constitution des trois jeux de données, de la collecte brute à la
+scission finale utilisée pour l'entraînement
+(section~\ref{sec:p1-protocole}). Cette chaîne appelle une précision sur
+la nature du contrôle exercé : le protocole ne fixe pas la taille
+apparente de l'oiseau par une mesure directe en pixels sur chaque image
+collectée, mais par la résolution d'acquisition et de redimensionnement
+appliquée à chacun des deux jeux -- D1 et D2 partagent ainsi la même
+distribution d'espèces et le même effectif par classe, la différence de
+taille apparente résultant de ce choix de résolution plutôt que d'un
+filtrage image par image. C'est cette distinction qui permet d'attribuer
+le renversement de classement observé en section~\ref{sec:p1-resultats}
+à la taille apparente de la cible plutôt qu'à une différence de
+composition des deux jeux de données.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, minimum width=2.5cm, minimum height=1cm, font=\scriptsize, align=center},
+  node distance=0.5cm and 0.6cm,
+  >={Stealth[length=2.2mm]}
+  ]
+  \node[box] (s1) {Collecte web\\(Beautiful Soup)};
+  \node[box, right=of s1] (s2) {Filtrage qualité\\(flou, sous-exposition)};
+  \node[box, right=of s2] (s3) {Dé-duplication};
+  \node[box, right=of s3, minimum width=3.0cm] (s4) {Redimensionnement\\uniforme $416\times416$};
+  \node[box, below=1.1cm of s4] (s5) {Annotation manuelle\\(boîte + classe)};
+  \node[box, left=of s5, minimum width=2.9cm] (s6) {Scission\\80/10/10};
+  \node[box, left=of s6] (s7) {D1 / D2 / D3};
+  \draw[->] (s1) -- (s2);
+  \draw[->] (s2) -- (s3);
+  \draw[->] (s3) -- (s4);
+  \draw[->] (s4.south) -- (s5.north);
+  \draw[->] (s5) -- (s6);
+  \draw[->] (s6) -- (s7);
+\end{tikzpicture}
+\caption{Chaîne de constitution des trois jeux de données de cette
+contribution : collecte automatisée, filtrage et nettoyage,
+redimensionnement uniforme, annotation manuelle, puis scission
+entraînement/validation/test (tableau~\ref{tab:p1-splits}).}
+\label{fig:p1-pipeline}
+\end{figure}
+
 \begin{figure}[htbp]
 \centering
 \begin{subfigure}[b]{0.46\linewidth}
@@ -344,6 +387,57 @@ adapté, et l'écart se creuse précisément dans le régime
 opérationnellement pertinent pour la détection précoce visée par cette
 thèse (chapitre~\ref{chap:intro}).
 
+Le même renversement se retrouve-t-il sur les autres métriques, ou
+est-il spécifique à la précision ? La
+figure~\ref{fig:p1-synthese-metriques} reprend la même mise en forme pour
+le rappel, le mAP@50 et le mAP@50:95, à partir des mêmes valeurs que les
+tableaux~\ref{tab:p1-d1}--\ref{tab:p1-d3}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=3 by 1, horizontal sep=1.3cm},
+  width=5.6cm, height=5cm,
+  ymin=0, ymax=1.05,
+  symbolic x coords={D1, D2, D3},
+  xtick=data,
+  tick label style={font=\scriptsize},
+  nodes near coords, every node near coord/.append style={font=\tiny},
+  ]
+\nextgroupplot[ybar, bar width=5.5pt, ylabel={Rappel}, title={Rappel}, title style={font=\small}]
+\addplot coordinates {(D1,0.9688) (D2,0.7347) (D3,0.8517)};
+\addplot coordinates {(D1,0.82) (D2,0.4974) (D3,0.6587)};
+\addplot coordinates {(D1,0.80) (D2,0.9370) (D3,0.8685)};
+\nextgroupplot[ybar, bar width=5.5pt, title={mAP@50}, title style={font=\small},
+  legend style={at={(0.5,1.65)}, anchor=north, legend columns=3,
+    draw=none, font=\small}]
+\addplot coordinates {(D1,0.9907) (D2,0.7373) (D3,0.8639)};
+\addplot coordinates {(D1,0.80) (D2,0.6572) (D3,0.7286)};
+\addplot coordinates {(D1,0.78) (D2,0.9840) (D3,0.8810)};
+\legend{YOLOv8, Faster R-CNN, C3Det}
+\nextgroupplot[ybar, bar width=5.5pt, title={mAP@50:95}, title style={font=\small}]
+\addplot coordinates {(D1,0.8661) (D2,0.6290) (D3,0.7476)};
+\addplot coordinates {(D1,0.70) (D2,0.70) (D3,0.70)};
+\addplot coordinates {(D1,0.68) (D2,0.8425) (D3,0.7603)};
+\end{groupplot}
+\end{tikzpicture}
+\caption{Rappel, mAP@50 et mAP@50:95 des trois modèles sur D1, D2 et D3
+(mêmes valeurs que les
+tableaux~\ref{tab:p1-d1}--\ref{tab:p1-d3}). Le renversement de classement
+déjà observé sur la précision (figure~\ref{fig:p1-precision-synthese})
+se reproduit à l'identique sur ces trois métriques : il ne s'agit donc
+pas d'un effet isolé à une seule mesure, mais d'un changement cohérent de
+hiérarchie entre les cinq métriques retenues dans cette étude. Seul le
+mAP@50:95 de Faster R-CNN reste étonnamment stable aux alentours de
+70\,\% sur les trois configurations -- un plateau qui tranche avec la
+variation nette des deux autres modèles sur cette même métrique, et qui
+suggère que la qualité de localisation fine de Faster R-CNN, à la
+différence de sa capacité de détection pure (mAP@50), est peu sensible à
+la taille apparente de la cible dans cette étude.}
+\label{fig:p1-synthese-metriques}
+\end{figure}
+
 Ce résultat ne doit cependant pas être lu comme une simple
 recommandation d'utiliser C3Det en toutes circonstances. Faster R-CNN,
 malgré son coût de calcul également supérieur à YOLOv8, n'obtient le
@@ -381,6 +475,36 @@ détection proprement dite, mais qui pèse directement sur la faisabilité
 pratique d'étendre cette contribution à des jeux de données plus
 volumineux que D1/D2/D3.
 
+\subsection{Pourquoi ce renversement : un éclairage architectural}
+\label{sec:p1-mecanisme}
+
+Les résultats de la section~\ref{sec:p1-resultats} établissent le
+renversement empirique, mais n'expliquent pas en eux-mêmes \emph{pourquoi}
+un détecteur générique comme YOLOv8 se dégrade spécifiquement sur de
+petits objets. Le chapitre~\ref{chap:etat-art} apporte ici un éclairage
+utile a posteriori. Le squelette de YOLOv8, comme celui de toute la
+famille YOLO (section~\ref{sec:art-yolo-evolution}), réduit
+progressivement la résolution spatiale de la carte de caractéristiques à
+travers une suite de convolutions à stride~2 et de blocs de regroupement :
+un oiseau qui n'occupe déjà que quelques dizaines de pixels dans l'image
+d'entrée peut ainsi se réduire à une fraction de pixel sur la carte de
+caractéristiques la plus profonde, celle sur laquelle repose la
+prédiction de la tête de détection. C3Det, à l'inverse, est construit
+spécifiquement pour contourner cette perte d'information
+(section~\ref{sec:art-detecteurs}) : son mécanisme de propagation de
+l'influence d'un clic utilisateur à l'image entière ne dépend pas d'une
+carte de caractéristiques fortement sous-échantillonnée pour localiser un
+objet minuscule, ce qui explique directement son avantage sur D2. Cette
+lecture, bien qu'elle ne soit pas testée directement dans cette
+contribution (qui compare des architectures entières, pas des
+mécanismes isolés), annonce la démarche retenue aux
+chapitres~\ref{chap:papier2} et~\ref{chap:papier3} : plutôt que de
+changer entièrement de famille de détecteur pour résoudre ce problème de
+résolution, intervenir précisément au point du réseau -- le goulot
+d'étranglement, juste avant la tête de détection -- où cette perte
+d'information est la plus sévère, sans renoncer à la vitesse d'inférence
+qui fait l'intérêt pratique de YOLO pour cette application.
+
 \section{Limites de l'étude}
 \label{sec:p1-limites}
 
@@ -410,6 +534,32 @@ cette simplification reste une hypothèse opérationnelle propre au
 contexte applicatif de cette thèse, non une limite inhérente aux
 modèles eux-mêmes, qui pourraient tout aussi bien être entraînés pour une
 classification plus fine si le cas d'usage l'exigeait.
+
+Deux limites méthodologiques supplémentaires méritent d'être explicitées.
+Premièrement, les résultats rapportés aux
+tableaux~\ref{tab:p1-d1}--\ref{tab:p1-d3} proviennent d'une seule
+exécution d'entraînement par modèle et par jeu de données, sans graine
+aléatoire multiple ni intervalle de confiance associé : un écart de
+quelques points entre deux modèles proches, comme celui observé sur le
+mAP@50 entre C3Det et YOLOv8 sur D3 (section~\ref{sec:p1-resultats}),
+pourrait en partie refléter la variance d'initialisation plutôt qu'un
+écart de capacité réel -- une limite que les contributions suivantes de
+cette thèse héritent également, faute de budget de calcul suffisant pour
+répéter chaque configuration sur plusieurs graines
+(chapitre~\ref{chap:discussion}). Deuxièmement, les images de D1 et D2
+étant collectées par extraction automatisée du web plutôt que par une
+campagne de terrain dans un champ de riz sénégalais, leur distribution --
+espèces représentées, conditions d'éclairage, arrière-plans -- ne
+coïncide pas nécessairement avec celle que rencontrerait un système
+déployé dans le cas d'usage précis qui motive cette thèse
+(chapitre~\ref{chap:intro}) : une partie des oiseaux non ravageurs
+collectés en ligne, par exemple, peut provenir de contextes très
+différents (mangeoires, zones urbaines) de ceux d'un champ de riz en
+phase de maturation. Cette contribution établit donc une viabilité de
+principe -- la taille apparente détermine le détecteur le plus adapté --
+plutôt qu'une validation directement transférable au terrain, question
+que le chapitre~\ref{chap:conclusion} reprend explicitement parmi les
+perspectives de recherche.
 
 \section{Synthèse et transition}
 \label{sec:p1-synthese}
