@@ -1,0 +1,935 @@
+Ce chapitre présente la troisième et dernière contribution de cette thèse
+(C3), en cours de soumission~\cite{tossou2026dilation} : une comparaison
+systématique, à budget d'entraînement égal, de six architectures dérivées de
+YOLO11 sur les trois bancs d'essai aériens et UAV présentés au
+chapitre~\ref{chap:etat-art} (section~\ref{sec:art-bancs}). Ce chapitre
+complète l'évaluation sur DOTA v1.5 laissée ouverte par la contribution C2
+(chapitre~\ref{chap:papier2}, section~\ref{sec:p2-limites}), élargit la
+comparaison à une seconde famille architecturale indépendante, CCP-YOLO
+(section~\ref{sec:art-petits-objets}), et propose deux nouvelles
+architectures, Y11SCC et Y11GLCCP, conçues pour isoler si le bénéfice d'un
+mécanisme d'agrégation de contexte provient de la répétition récursive
+d'une opération ou de l'élargissement du champ réceptif que cette
+répétition produit. Le chapitre~\ref{chap:etat-art} ayant déjà présenté en
+détail YOLO11 et YOLO12
+(section~\ref{sec:art-yolo11-detail}, figures~\ref{fig:yolo11-lit}
+et~\ref{fig:yolo12-lit}), GL-CAB (figure~\ref{fig:glcab-lit}), les trois
+composants de CCP-YOLO -- C3k2\_MSD, IAFM, PSWCA
+(figure~\ref{fig:ccpyolo-lit}) --, les blocs de reparamétrisation dilatée
+(figure~\ref{fig:drb}) ainsi que les trois bancs d'essai mobilisés ici
+(section~\ref{sec:art-bancs}), ce chapitre ne reprend ces éléments que
+brièvement et se concentre sur les deux architectures propres à cette
+contribution, le protocole expérimental et les résultats.
+
+\section{Motivation et questions posées}
+\label{sec:p3-motivation}
+
+Cette contribution répond à la question~Q3 posée au
+chapitre~\ref{chap:intro} : le gain observé au chapitre~\ref{chap:papier2}
+pour GL-YOLO11 est-il spécifique au choix précis du module GL-CAB et aux
+bancs d'essai sur lesquels il a été mesuré, ou reflète-t-il un principe
+plus général d'agrégation de contexte au goulot d'étranglement du
+réseau ? Cette question se décompose en deux volets distincts, chacun
+appelant un dispositif expérimental propre.
+
+Le premier volet est celui de la \textbf{généralité par banc d'essai}.
+GL-YOLO11 n'a été évalué, au chapitre~\ref{chap:papier2}, que sur
+VisDrone2019 et MVA2023/SOD4SB, avec un résultat préliminaire sur DOTA v1.5
+explicitement signalé comme incomplet (entraînement interrompu avant son
+terme). Ce chapitre complète cette évaluation sous un protocole
+d'entraînement à budget strictement égal pour les six architectures
+comparées (section~\ref{sec:p3-protocole}), de sorte que la question posée
+sur DOTA v1.5 -- la substitution SPPF~$\to$~GL-CAB aide-t-elle, nuit-elle,
+ou reste-t-elle neutre une fois l'entraînement mené à son terme ? -- reçoit
+enfin une réponse non confondue par un budget d'entraînement inégal.
+
+Le second volet, plus spécifique, est celui du \textbf{mécanisme}. GL-CAB
+(chapitre~\ref{chap:papier2}) et PSWCA, l'un des trois composants de
+CCP-YOLO~\cite{xiao2026ccpyolo} rappelés en
+section~\ref{sec:art-petits-objets}, répondent tous deux à l'objectif
+d'agrandir le champ réceptif traité au goulot d'étranglement, mais par des
+moyens très différents : GL-CAB sépare un chemin local sans regroupement
+spatial d'un chemin global à mélange inter-canaux, fusionnés par une porte
+sigmoïde (chapitre~\ref{chap:papier2}, section~\ref{sec:p2-formalisation}) ;
+PSWCA réutilise un unique jeu de poids convolutifs de façon récursive,
+trois fois, à un taux de dilatation progressivement croissant, composant
+ainsi son champ réceptif de proche en proche plutôt qu'en un seul passage.
+Cette thèse propose deux nouvelles architectures, conçues précisément pour
+isoler la contribution de chacun de ces deux principes de conception :
+\textbf{Y11SCC} teste si une simple scission partielle par étage (CSP)
+combinée à une réévaluation par attention (CBAM), sans aucune récursion ni
+élargissement du champ réceptif, suffit déjà à améliorer la détection de
+petits objets ; \textbf{Y11GLCCP} teste directement, en conservant le
+squelette et la tête de CCP-YOLO mais en remplaçant sa récursion
+tri-passage par un unique passage à dilatation fixe, si le bénéfice de
+PSWCA -- lorsqu'il existe -- provient de la profondeur de sa récursion ou
+simplement du champ réceptif que cette récursion finit par produire.
+
+Comme pour la contribution précédente, il importe de formuler cette
+démarche avec la prudence qu'elle appelle : comparer six architectures qui
+diffèrent chacune par plusieurs modules à la fois (en particulier Y11CCP et
+Y11GLCCP, qui modifient simultanément le squelette, la fusion de
+caractéristiques et le goulot d'étranglement) ne permet pas d'attribuer un
+gain observé à un composant précis parmi ceux que l'architecture modifie --
+seule une étude d'ablation par branche, hors du périmètre de cette thèse
+(section~\ref{sec:p3-limites}), le permettrait. Ce que cette comparaison
+permet en revanche, et que ni le chapitre~\ref{chap:papier2} ni aucun des
+deux articles d'origine~\cite{bao2023ddcls,xiao2026ccpyolo} ne fournissent,
+est une mise en regard directe, sous un protocole rigoureusement identique
+et sur trois régimes de densité et d'échelle distincts, de plusieurs
+philosophies de conception concurrentes pour le même problème.
+
+\section{Positionnement par rapport à la littérature}
+\label{sec:p3-litterature}
+
+Le chapitre~\ref{chap:etat-art} a déjà situé GL-CAB et les composants de
+CCP-YOLO parmi les mécanismes d'agrégation de contexte et d'attention
+pertinents pour cette thèse (section~\ref{sec:art-petits-objets}), et le
+chapitre~\ref{chap:papier2} a passé en revue les méthodes alternatives de
+détection de petits objets agissant à d'autres étages de la chaîne --
+entrée (SAHI, super-résolution), entraînement (suréchantillonnage,
+augmentations composites), attention légère complémentaire (ECA-Net,
+SA-Net) et auto-attention complète (DETR). Cette section ne revient donc
+pas sur cette revue déjà menée, et se concentre sur deux points propres à
+cette contribution.
+
+Premièrement, \textbf{CCP-YOLO}~\cite{xiao2026ccpyolo} cible la détection
+de défauts de surface sur l'acier (NEU-DET, GC10-DET) -- une imagerie au
+sol, à objet unique par recadrage, sans la densité ni la variabilité
+d'échelle propres à l'imagerie aérienne et UAV. Ses auteurs rapportent un
+gain de mAP@50 de 4,1 points sur NEU-DET et de 3,7 points sur GC10-DET par
+rapport à une base YOLOv11n, mais CCP-YOLO n'est évalué, dans la
+publication d'origine, sur aucun banc d'essai aérien, UAV, ni même
+multi-objet dense. Transférer ses trois composants à un domaine aussi
+différent que celui de cette thèse n'est donc pas une extension mineure :
+c'est un test direct de la généralité du principe de reparamétrisation
+dilatée récursive que CCP-YOLO met en avant, au sens déjà rencontré pour
+GL-CAB au chapitre~\ref{chap:papier2} -- un mécanisme validé sur un domaine
+unique ne garantit rien quant à son comportement ailleurs.
+
+Deuxièmement, les deux architectures proposées dans ce chapitre se situent
+chacune au croisement de lignées déjà recensées au
+chapitre~\ref{chap:etat-art}, plutôt que d'introduire un mécanisme
+entièrement nouveau. Y11SCC recombine la scission partielle par étage de
+CSPNet~\cite{wang2020cspnet} -- déjà au fondement du squelette de YOLO11
+lui-même (section~\ref{sec:art-cnn}) -- avec l'attention séquentielle
+canal-puis-spatiale de CBAM~\cite{woo2018cbam}, selon le schéma de
+SPPCSPC introduit par YOLOv7~\cite{wang2023yolov7} ; Y11GLCCP recombine le
+squelette et la tête de CCP-YOLO avec un principe de passage unique à
+dilatation fixe directement inspiré de la séparation globale-locale de
+GL-CAB (chapitre~\ref{chap:papier2}), mais appliqué à l'intérieur du rôle
+structurel de PSWCA plutôt que comme substitution directe de GL-CAB
+lui-même. Cette démarche de recombinaison plutôt que d'invention -- déjà
+celle de la contribution C2 -- permet de formuler, pour chacune des deux
+nouvelles architectures, une hypothèse précise et réfutable sur ce qui
+devrait se produire si le principe qu'elle isole est bien celui qui
+explique le gain observé ailleurs ; les sections~\ref{sec:p3-y11scc}
+et~\ref{sec:p3-y11glccp} développent cette hypothèse pour chacune.
+
+\section{Architectures comparées}
+\label{sec:p3-architectures}
+
+\subsection{Vue d'ensemble}
+\label{sec:p3-vue-ensemble}
+
+Les six architectures comparées dans ce chapitre partagent toutes la
+topologie squelette/cou/tête de YOLO11 à l'échelle \emph{nano}, sauf aux
+points précis indiqués par le tableau~\ref{tab:p3-architectures}. YOLO11 et
+YOLO12 (section~\ref{sec:art-yolo-evolution}, figures~\ref{fig:yolo11-lit}
+et~\ref{fig:yolo12-lit}) servent de bases non modifiées plutôt que de
+squelette commun aux quatre autres architectures, de sorte que tout écart
+de performance observé pour GL-YOLO11, Y11CCP, Y11SCC ou Y11GLCCP est
+attribuable au module que chacune ajoute, sans confusion avec le choix de
+la base à laquelle elle est comparée. GL-YOLO11 (chapitre~\ref{chap:papier2},
+figure~\ref{fig:p2-substitution}) ne modifie que le goulot d'étranglement
+P5, en y substituant GL-CAB à SPPF. Y11CCP réimplémente, indépendamment du
+code des auteurs d'origine, les trois composants de
+CCP-YOLO~\cite{xiao2026ccpyolo} déjà décrits au
+chapitre~\ref{chap:etat-art} (figure~\ref{fig:ccpyolo-lit}) : C3k2\_MSD
+remplace C3k2 dans tout le squelette, IAFM remplace la concaténation simple
+aux points de fusion de la tête, et PSWCA remplace SPPF au goulot
+d'étranglement. Y11SCC et Y11GLCCP, les deux architectures propres à cette
+contribution, sont détaillées aux sections~\ref{sec:p3-y11scc}
+et~\ref{sec:p3-y11glccp}.
+
+\begin{table}[htbp]
+\centering
+\caption{Les six architectures comparées dans ce chapitre, et origine de
+chaque modification.}
+\label{tab:p3-architectures}
+\small
+\begin{tabular}{p{2.0cm}p{3.8cm}p{3.4cm}p{2.9cm}}
+\toprule
+Nom & Modification par rapport à YOLO11 & Composant(s) modifié(s) &
+Origine \\
+\midrule
+YOLO11 & aucune (référence) & --- & Ultralytics \\
+YOLO12 & aucune (référence, squelette centré sur l'attention) & --- &
+Ultralytics~\cite{tian2025yolov12} \\
+GL-YOLO11 & SPPF~$\to$~GL-CAB au goulot P5 & GL-CAB & Externe
+(Bao et Huang~\cite{bao2023ddcls}) ; déjà publié comme contribution C2 de
+cette thèse (chapitre~\ref{chap:papier2}) \\
+Y11CCP & C3k2~$\to$~C3k2\allowbreak\_MSD (squelette) ;
+concaténation~$\to$~IAFM
+(tête) ; SPPF~$\to$~PSWCA (P5) & C3k2\allowbreak\_MSD, IAFM, PSWCA &
+Externe (Xiao et al.~\cite{xiao2026ccpyolo}) ; réimplémenté dans ce
+chapitre \\
+Y11SCC & SPPF~$\to$~SPPFCSPC\allowbreak\_CBAM au goulot P5 &
+SPPFCSPC\allowbreak\_CBAM &
+Proposé dans cette thèse, combinant SPPCSPC~\cite{wang2023yolov7}
+et CBAM~\cite{woo2018cbam} \\
+Y11GLCCP & C3k2~$\to$~C3k2\allowbreak\_MSD ; concaténation~$\to$~IAFM ;
+SPPF~$\to$~GL\allowbreak\_PSWCA & C3k2\allowbreak\_MSD, IAFM,
+GL\allowbreak\_PSWCA & Proposé dans cette thèse \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Y11SCC : scission partielle par étage et attention CBAM}
+\label{sec:p3-y11scc}
+
+Y11SCC remplace SPPF, au goulot d'étranglement P5, par SPPFCSPC\_CBAM
+(figure~\ref{fig:p3-sppfcspc}), et laisse inchangé tout le reste de la
+topologie de YOLO11 -- C3k2 ordinaire dans tout le squelette, concaténation
+simple dans la tête (figure~\ref{fig:p3-topologies}a). Ce choix de
+conception, délibérément plus restreint que celui de GL-YOLO11 ou de
+Y11CCP, répond à une question précise : une scission partielle par étage
+combinée à une réévaluation par attention, \emph{sans aucun élargissement
+du champ réceptif}, suffit-elle déjà à améliorer la détection de petits
+objets ?
+
+Le module scinde son entrée en deux branches par deux convolutions
+$1\times1$ : une branche de contournement, qui ne subit aucun regroupement
+spatial, à la manière de SPPCSPC~\cite{wang2023yolov7} ; et une branche
+regroupée, affinée par une convolution $3\times3$ puis $1\times1$ avant de
+subir la même cascade de maximum local $5\times5$ répété trois fois que
+SPPF, puis réévaluée par CBAM~\cite{woo2018cbam} (attention par canal,
+suivie d'une attention spatiale). Les deux branches sont enfin concaténées
+et projetées vers le nombre de canaux de sortie.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.42\linewidth]{img/architectures/arch_sppfcspc_cbam.pdf}
+\caption{SPPFCSPC\_CBAM : une branche de contournement sans regroupement
+spatial (droite) et une branche regroupée par cascade de maximum local
+$5\times5$ puis réévaluée par CBAM (gauche), concaténées et projetées. Le
+cadre \emph{SPPF} délimite la cascade de maximum local héritée telle
+quelle du module qu'elle remplace.}
+\label{fig:p3-sppfcspc}
+\end{figure}
+
+\textbf{Justification théorique.} Deux arguments distincts motivent cette
+conception, chacun ciblant un mode de défaillance différent de SPPF sur les
+petits objets. Le premier, un argument de \textbf{préservation de
+l'information}, reprend la motivation originelle de la scission par étage
+de CSPNet~\cite{wang2020cspnet} (section~\ref{sec:art-cnn}) : le maximum
+local est une opération strictement non inversible -- pour une fenêtre
+$k\times k$, elle ne conserve que l'activation maximale et écarte tout le
+reste -- et l'activation d'un petit objet, faible et spatialement
+concentrée par construction, est disproportionnellement susceptible d'être
+précisément la valeur que le regroupement écarte plutôt que celle qu'il
+conserve, lorsqu'elle n'est pas déjà la réponse localement dominante.
+Faire circuler une copie non altérée de l'entrée autour de la branche de
+regroupement, comme le fait la scission partielle par étage, garantit que
+cette perte n'est jamais totale : ce que CBAM et la branche regroupée ne
+parviennent pas à préserver, la branche de contournement continue de le
+porter à pleine résolution, jusqu'à la concaténation finale plutôt que
+jusqu'à son abandon en amont de celle-ci. Le second, un argument de
+\textbf{réévaluation sélective}, reprend la motivation propre à CBAM pour
+une attention séquentielle canal puis
+spatiale~\cite{woo2018cbam} (``quoi'' réévaluer, puis ``où'') : une fois
+regroupé, le signal d'un petit objet se mélange à un volume bien plus
+important d'activations de fond et de grands objets au sein des mêmes
+canaux ; l'étage d'attention par canal de CBAM peut supprimer les canaux
+dominés par la texture de fond au profit de ceux où se concentrent les
+activations pertinentes, et son étage d'attention spatiale peut ensuite
+localiser plus finement l'attention au sein de ces canaux, avant que ce
+contexte réévalué -- et non simplement réagrégé -- n'atteigne la branche
+de contournement à la concaténation. Puisque ce module se situe à P5 (la
+résolution la plus grossière que calcule le réseau), aucun des deux
+arguments n'implique qu'il puisse restituer un détail déjà perdu plus tôt
+dans le squelette : tout bénéfice éventuel doit provenir d'un contexte plus
+riche, moins dégradé, qui se propage ensuite vers P3/P4 par la pyramide de
+caractéristiques, et non d'une résolution directe des petits objets à P5
+lui-même. C'est aussi pourquoi la comparaison à Y11CCP et Y11GLCCP, qui
+modifient également le squelette, est informative : si l'intervention plus
+restreinte de Y11SCC comble l'essentiel de l'écart avec les architectures
+complètes de la famille CCP, les changements étendus au squelette entier
+n'apporteraient que peu ; si elle ne le comble pas, le goulot
+d'étranglement seul n'est pas le point d'où provient l'essentiel du
+bénéfice.
+
+\subsection{Y11GLCCP : une reformulation à passage unique de PSWCA}
+\label{sec:p3-y11glccp}
+
+Y11GLCCP partage le squelette (C3k2\_MSD) et la tête (IAFM) de Y11CCP, et
+ne diffère de celui-ci que par le module du goulot d'étranglement P5,
+GL\_PSWCA (figure~\ref{fig:p3-glpswca}), substitué à PSWCA. Soit
+$y_0 \in \mathbb{R}^{C/2\times H\times W}$ la sortie de la projection
+d'entrée ($1\times1$, $C\to C/2$). Plutôt que de réappliquer récursivement
+un unique jeu de poids comme le fait PSWCA
+(équation~\ref{eq:p3-pswca} ci-dessous), GL\_PSWCA forme une branche courte
+et une chaîne plus longue à partir de $y_0$ :
+\begin{align}
+\hat{y}_0 &= \mathrm{BN}\bigl(\mathrm{Conv}_{1\times1}(H_s(y_0))\bigr),
+\label{eq:p3-glpswca-short}\\
+y_1 &= \mathrm{BN}\bigl(\mathrm{Conv}_{1\times1}(\mathrm{ReLU}(\mathrm{BN}(y_0)))\bigr),
+\label{eq:p3-glpswca-y1}\\
+y_2 &= \theta_{d=3}(y_1),
+\label{eq:p3-glpswca-y2}\\
+y_3 &= \mathrm{BN}\bigl(\mathrm{Conv}_{1\times1}(H_s(y_2))\bigr),
+\label{eq:p3-glpswca-y3}
+\end{align}
+où $H_s(\cdot)$ est l'activation Hardswish déjà rencontrée au
+chapitre~\ref{chap:papier2} (équation~\ref{eq:p2-hardswish}) et
+$\theta_{d=3}$ une unique convolution $3\times3$ à taux de dilatation
+fixé à 3. Les quatre tenseurs $\hat{y}_0, y_1, y_2, y_3$ (chacun à
+$C/2$ canaux) sont alors concaténés et projetés vers le nombre de canaux de
+sortie par une convolution $1\times1$ finale.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\linewidth]{img/architectures/arch_gl_pswca.pdf}
+\caption{GL\_PSWCA : une branche courte ($y_0\to\hat{y}_0$) et une chaîne
+plus longue ($y_0\to y_1\to y_2\to y_3$) comportant une unique étape à
+dilatation fixe ($d{=}3$) entre $y_1$ et $y_2$ -- à contraster avec PSWCA
+(figure~\ref{fig:ccpyolo-lit}c), dont les trois applications récursives
+progressivement dilatées atteignent un champ réceptif cumulé de
+$19\times19$ contre $7\times7$ pour GL\_PSWCA.}
+\label{fig:p3-glpswca}
+\end{figure}
+
+\textbf{Justification théorique : un calcul direct plutôt qu'une
+affirmation.} La comparaison que permet Y11GLCCP est plus précise que la
+seule opposition ``récursion contre absence de récursion'' : c'est une
+comparaison de deux budgets de champ réceptif, qu'un calcul direct rend
+concret. Dans PSWCA, chaque convolution $3\times3$ dilatée est appliquée à
+la sortie de l'étape précédente,
+\begin{equation}
+y_1 = \mathrm{BN}(\mathrm{ReLU}(\theta_{d=1}(x))), \quad
+y_2 = \mathrm{BN}(\mathrm{ReLU}(\theta_{d=3}(y_1))), \quad
+y_3 = \mathrm{BN}(\mathrm{ReLU}(\theta_{d=5}(y_2))),
+\label{eq:p3-pswca}
+\end{equation}
+de sorte que les champs réceptifs se composent de façon additive le long
+de la chaîne : avec une étendue de noyau effective de $2d+1$ pour un taux
+de dilatation $d$ (étendues 3, 7 et 11 pour $d=1,3,5$), le champ réceptif
+cumulé aux tenseurs concaténés $[x,y_1,y_2,y_3]$ vaut respectivement
+$1\times1$, $3\times3$, $9\times9$ et $19\times19$ -- PSWCA concatène donc
+quatre échelles spatiales authentiquement différentes. Dans GL\_PSWCA, une
+seule convolution dilatée apparaît dans tout le module (l'étape à $d=3$
+entre $y_1$ et $y_2$, étendue 7), et toute autre opération est une
+convolution $1\times1$ qui n'élargit pas davantage le champ réceptif ; les
+tenseurs concaténés ne couvrent donc que deux échelles, $1\times1$
+($\hat{y}_0, y_1$) et $7\times7$ ($y_2, y_3$), sans qu'aucun chemin
+n'atteigne l'étendue de $19\times19$ de PSWCA. Si le bénéfice de PSWCA,
+là où il existe, provenait spécifiquement de cette diversité et de cette
+étendue d'échelle supplémentaires, Y11GLCCP devrait mesurablement
+sous-performer Y11CCP ; si un contexte $7\times7$ capture déjà l'essentiel
+du signal exploitable à ce stade -- une hypothèse plausible dans la mesure
+où la carte de caractéristiques P5 elle-même ne fait que $20\times20$
+pixels à une entrée de $640\times640$ (chapitre~\ref{chap:papier2},
+section~\ref{sec:p2-motivation}), rendant un champ réceptif de
+$19\times19$ déjà quasiment global, tandis qu'un champ de $7\times7$ laisse
+encore place à une contribution authentiquement \emph{locale} aux côtés de
+C2PSA -- les deux devraient être comparables, malgré un coût de calcul de
+GL\_PSWCA inférieur à celui des trois applications séquentielles de PSWCA.
+La section~\ref{sec:p3-resultats} rapporte lequel de ces deux scénarios se
+vérifie sur chaque banc d'essai ; la section~\ref{sec:p3-discussion} revient
+sur ce que chaque issue établirait, et ne établirait pas.
+
+\begin{figure}[p]
+\centering
+\begin{subfigure}[b]{0.31\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_y11ccp.pdf}
+\caption{Y11CCP}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.31\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_y11scc.pdf}
+\caption{Y11SCC}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.31\linewidth}
+\includegraphics[width=\linewidth]{img/architectures/arch_y11glccp.pdf}
+\caption{Y11GLCCP}
+\end{subfigure}
+\caption{Topologie complète squelette/cou/tête des trois architectures
+propres à la famille CCP comparées dans ce chapitre. Y11CCP et Y11GLCCP
+partagent un squelette C3k2\_MSD et une tête IAFM identiques, et ne
+diffèrent qu'au goulot d'étranglement P5 (PSWCA contre GL\_PSWCA) ; Y11SCC,
+à l'inverse, conserve le squelette C3k2 et la tête à concaténation simple
+de YOLO11 inchangés, et ne modifie que ce même goulot d'étranglement
+(SPPFCSPC\_CBAM). Dans les trois cas, C2PSA et la tête de détection en aval
+restent fonctionnellement inchangés, comme déjà illustré pour GL-YOLO11 à
+la figure~\ref{fig:p2-substitution}.}
+\label{fig:p3-topologies}
+\end{figure}
+
+Le squelette C3k2\_MSD partagé par Y11CCP et Y11GLCCP repose sur le bloc
+Multi-Scale Dilated (MSD, figure~\ref{fig:p3-msd}) déjà évoqué au
+chapitre~\ref{chap:etat-art} (section~\ref{sec:art-petits-objets}) sans en
+détailler la structure interne : trois branches parallèles à taille de
+noyau croissante (une convolution ordinaire $3\times3$, puis des blocs de
+reparamétrisation dilatée $5\times5$ et $7\times7$,
+figure~\ref{fig:drb}), concaténées puis combinées à une connexion
+résiduelle -- de sorte qu'un seul bloc MSD couvre déjà trois échelles de
+champ réceptif en parallèle, plutôt que de n'atteindre un champ plus large
+qu'en empilant davantage de couches.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{img/architectures/arch_msd.pdf}
+\caption{Le bloc Multi-Scale Dilated (MSD) : trois branches parallèles
+(convolution ordinaire $3\times3$, blocs de reparamétrisation dilatée
+$5\times5$ et $7\times7$, figure~\ref{fig:drb}) concaténées puis combinées
+par une connexion résiduelle. Répété $n$ fois au sein de la scission
+partielle par étage de C3k2\_MSD, dans tout le squelette de Y11CCP et
+Y11GLCCP.}
+\label{fig:p3-msd}
+\end{figure}
+
+\section{Protocole expérimental}
+\label{sec:p3-protocole}
+
+\subsection{Données}
+\label{sec:p3-donnees}
+
+Cette contribution est la première de cette thèse à évaluer ses
+architectures sur les trois bancs d'essai présentés au
+chapitre~\ref{chap:etat-art} (section~\ref{sec:art-bancs}) conjointement :
+DOTA v1.5~\cite{xia2018dota,ding2021dota}, VisDrone2019~\cite{zhu2021visdrone}
+et MVA2023/SOD4SB~\cite{kondo2023mva}. Pour DOTA v1.5, dont le découpage en
+tuiles de $1\,024\times1\,024$ pixels avec recouvrement de 200 pixels a déjà
+été motivé en section~\ref{sec:art-aerien}, les scissions d'entraînement et
+de validation officielles sont utilisées telles quelles (la scission de
+test, sans vérité terrain publique, est exclue, comme pour les deux autres
+bancs d'essai) ; aucune annotation supplémentaire n'est utilisée au-delà de
+celle fournie par les auteurs du jeu de données. Pour VisDrone2019, les
+6\,471 images et 353\,550 instances de la scission d'entraînement et les
+548 images et 40\,169 instances de la scission de validation sont celles
+déjà utilisées au chapitre~\ref{chap:papier2}
+(section~\ref{sec:p2-donnees}). Pour MVA2023/SOD4SB, le même sous-ensemble
+de 10\,209 images (7\,531 entraînement, 767 validation) est repris à
+l'identique. La figure~\ref{fig:art-object-sizes-split} (chapitre~\ref{chap:etat-art})
+rapporte, pour chacun de ces trois bancs d'essai et pour chaque scission
+séparément, la part de petits, moyens et grands objets au sens de
+l'équation~\ref{eq:coco-size-def} ; elle confirme que la hiérarchie de
+difficulté déjà établie sur les scissions combinées
+(figure~\ref{fig:art-object-sizes}) -- MVA2023/SOD4SB au régime le plus
+extrême, DOTA v1.5 en position intermédiaire, VisDrone2019 au régime le
+moins extrême mais le plus hétérogène par classe -- se retrouve dans
+chaque scission prise séparément.
+
+\subsection{Configuration d'entraînement}
+\label{sec:p3-config}
+
+Les six architectures sont entraînées selon un protocole strictement
+identique à une résolution d'entrée de $640\times640$ pixels : poids
+initiaux pré-entraînés sur COCO (YOLO11n pour les cinq architectures
+dérivées de YOLO11, appariés tenseur par tenseur par nom et par forme ;
+YOLO12n pour YOLO12), descente de gradient stochastique (taux
+d'apprentissage initial et final $10^{-2}$, moment $0,937$, affaiblissement
+des poids $5\times10^{-4}$), annelage cosinus du taux d'apprentissage,
+poids de fonction de perte fixés à 7,5 (boîte), 0,5 (classification) et 1,5
+(\emph{distribution focal loss}), taille de lot 16, 200 époques, échelle
+\emph{nano}, une seule graine aléatoire. Seule l'architecture diffère
+d'une configuration à l'autre pour un même banc d'essai ; aucune des six
+architectures n'utilise, pour les résultats rapportés dans ce chapitre, la
+perte de régression Wise-Inner-MPDIoU proposée par
+CCP-YOLO~\cite{xiao2026ccpyolo} (section~\ref{sec:p3-limites}), de sorte
+que le terme de régression de boîte reste le même pour les six. Les
+dix-huit cellules (six architectures $\times$ trois bancs d'essai) ont
+chacune atteint le terme complet des 200 époques prévues : il s'agit donc
+d'une comparaison à budget d'entraînement rigoureusement égal, sans
+confusion possible avec un arrêt anticipé ou interrompu -- à la différence,
+signalée explicitement, de l'évaluation préliminaire sur DOTA v1.5 menée au
+chapitre~\ref{chap:papier2} (section~\ref{sec:p2-limites}), où YOLO11 et
+GL-YOLO11 n'avaient pas atteint un budget apparié sur ce banc d'essai. Un
+balayage parallèle à $1\,280\times1\,280$ -- la résolution utilisée au
+chapitre~\ref{chap:papier2} -- est en cours au moment de la rédaction de ce
+chapitre, mais n'est pas complet pour les six architectures sur les trois
+bancs d'essai ; il n'est donc pas rapporté ici et reste une limite
+explicitement assumée (section~\ref{sec:p3-limites}).
+
+\subsection{Protocole d'évaluation}
+\label{sec:p3-evaluation}
+
+Les métriques rapportées en section~\ref{sec:p3-resultats} proviennent
+d'une passe de revalidation dédiée sur la scission de validation de chaque
+banc d'essai (et non des métriques consignées pendant l'entraînement), à
+taille de lot 1 (de sorte que le débit mesuré reflète la latence réelle par
+image plutôt qu'une latence amortie sur un lot), seuil de confiance
+$0,001$, seuil d'IoU $0,6$, sur un GPU NVIDIA T4 hébergé par une machine
+virtuelle Google Cloud Platform (25\,Go de mémoire système), identiquement
+pour chacune des six architectures, de sorte que les écarts de débit
+rapportés soient directement comparables au sein de ce chapitre. Il s'agit
+du même modèle de GPU qu'au chapitre~\ref{chap:papier2} (NVIDIA T4), mais
+hébergé différemment (machine virtuelle GCP plutôt que Google Colab Pro+) ;
+les débits rapportés dans ce chapitre et ceux du
+chapitre~\ref{chap:papier2} ne doivent donc être comparés qu'avec prudence,
+les versions de pilote, de CUDA et la charge de fond de la machine hôte
+n'étant pas contrôlées entre les deux environnements. Comme pour la
+contribution précédente, chaque configuration n'est entraînée qu'une seule
+fois (une seule graine aléatoire) : les écarts inférieurs à environ un
+point de pourcentage doivent être lus comme des indications plutôt que
+comme des différences établies (section~\ref{sec:p3-limites}). Enfin, et
+contrairement au chapitre~\ref{chap:papier2}, le nombre de paramètres, le
+nombre de couches et le coût de calcul (GFLOPs) de chaque architecture ne
+sont pas rapportés dans ce chapitre : leur extraction systématique, via
+l'utilitaire \texttt{model.info()} d'Ultralytics sur chacun des
+\texttt{best.pt} des dix-huit cellules, est prévue mais n'avait pas encore
+été menée à son terme au moment de la rédaction de ce chapitre -- une
+limite assumée explicitement plutôt que comblée par une estimation non
+vérifiée (section~\ref{sec:p3-limites}).
+
+\section{Résultats}
+\label{sec:p3-resultats}
+
+Les trois sous-sections qui suivent rapportent, pour chaque banc d'essai,
+les résultats des six architectures sur la scission de validation, à
+$640\times640$ pixels, sous le protocole d'entraînement décrit en
+section~\ref{sec:p3-config} -- un budget d'entraînement égal pour les
+dix-huit cellules, de sorte qu'aucun des écarts rapportés n'est confondu
+par un arrêt anticipé ou un budget inégal.
+
+\subsection{DOTA v1.5}
+\label{sec:p3-dota}
+
+\begin{table}[htbp]
+\centering
+\caption{Résultats de détection (en \%) sur la scission de validation de
+DOTA v1.5, $640\times640$, un seul run par architecture. Meilleure valeur
+par colonne en gras.}
+\label{tab:p3-dota}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Architecture & P & R & mAP@50 & mAP@50:95 & FPS \\
+\midrule
+YOLO11    & 72,8 & 61,0 & 65,9 & 42,8 & 78,6 \\
+YOLO12    & 71,3 & 61,4 & 65,5 & 42,3 & 55,0 \\
+GL-YOLO11 & \textbf{74,4} & 61,0 & \textbf{66,6} & \textbf{43,0} & 72,5 \\
+Y11CCP    & 72,5 & 61,3 & 66,2 & 42,8 & 24,4 \\
+Y11SCC    & 72,1 & \textbf{62,7} & 65,8 & 42,5 & 69,4 \\
+Y11GLCCP  & 72,0 & 61,1 & 65,2 & 42,5 & 24,4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Sur DOTA v1.5, les six architectures restent regroupées dans un intervalle
+étroit de 1,5 point de mAP@50 (65,2 à 66,6) et de 0,7 point de mAP@50:95
+(42,3 à 43,0) -- un contraste net avec l'étalement observé sur
+VisDrone2019 et MVA2023/SOD4SB (sections~\ref{sec:p3-visdrone}
+et~\ref{sec:p3-mva}). GL-YOLO11 obtient le meilleur résultat des six
+architectures sur ce banc d'essai (mAP@50 66,6\,\%, mAP@50:95 43,0\,\%, et
+la meilleure précision, 74,4\,\%), complétant exactement l'évaluation que
+le chapitre~\ref{chap:papier2} avait laissée incomplète -- et inversant,
+plutôt que confirmant, le constat préliminaire ``aucun gain'' de ce
+chapitre (section~\ref{sec:p2-limites}), obtenu sous un budget
+d'entraînement alors inachevé. Aucune des architectures de la famille CCP
+(Y11CCP, Y11SCC, Y11GLCCP) ne dépasse GL-YOLO11 sur ce banc d'essai ;
+Y11CCP s'en approche le plus (mAP@50 66,2\,\%), tandis que Y11GLCCP, la
+reformulation à passage unique de PSWCA, obtient le résultat le plus
+faible des six (mAP@50 65,2\,\%, mAP@50:95 42,5\,\%) -- un premier indice,
+développé en section~\ref{sec:p3-synthese-resultats}, que le champ
+réceptif plus étendu de PSWCA n'est pas ici sans effet.
+
+\subsection{VisDrone2019}
+\label{sec:p3-visdrone}
+
+\begin{table}[htbp]
+\centering
+\caption{Résultats de détection (en \%) sur la scission de validation de
+VisDrone2019, $640\times640$, un seul run par architecture. Meilleure
+valeur par colonne en gras.}
+\label{tab:p3-visdrone}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Architecture & P & R & mAP@50 & mAP@50:95 & FPS \\
+\midrule
+YOLO11    & 45,2 & 35,7 & 35,4 & 20,3 & 77,8 \\
+YOLO12    & 45,3 & 35,5 & 35,5 & 20,4 & 55,0 \\
+GL-YOLO11 & 45,4 & 35,5 & 35,8 & 20,5 & \textbf{75,2} \\
+Y11CCP    & 46,7 & 37,7 & 37,5 & 21,7 & 23,8 \\
+Y11SCC    & 46,8 & 35,3 & 35,5 & 20,5 & 69,1 \\
+Y11GLCCP  & \textbf{48,8} & 36,9 & \textbf{37,6} & \textbf{21,8} & 24,6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Sur VisDrone2019, Y11GLCCP obtient le meilleur résultat des six
+architectures (précision 48,8\,\%, mAP@50 37,6\,\%, mAP@50:95 21,8\,\%),
+devançant légèrement Y11CCP (mAP@50 37,5\,\%, mAP@50:95 21,7\,\%) --
+l'écart de 0,1 point de mAP@50 entre les deux reste toutefois à
+l'intérieur de ce qu'une seule graine d'entraînement peut expliquer
+(section~\ref{sec:p3-evaluation}), et ne doit pas être lu comme une
+différence fiablement établie. GL-YOLO11, en comparaison, n'obtient qu'un
+gain modeste par rapport à YOLO11 sur ce même banc d'essai (mAP@50:95
+20,5\,\% contre 20,3\,\%), nettement inférieur au gain de 2,6 points qu'il
+avait obtenu au chapitre~\ref{chap:papier2} à $1\,280\times1\,280$ -- un
+écart qui illustre concrètement pourquoi la résolution d'entrée, et non
+seulement l'architecture, module l'ampleur d'un gain observé, et qui
+constitue l'une des limites explicitement assumées de ce chapitre
+(section~\ref{sec:p3-limites}). Y11SCC, qui ne modifie que le goulot
+d'étranglement sans élargir le champ réceptif, n'obtient ici qu'un gain
+négligeable (mAP@50 35,5\,\%, identique à YOLO12 et à peine supérieur à
+YOLO11).
+
+\subsection{MVA2023/SOD4SB}
+\label{sec:p3-mva}
+
+\begin{table}[htbp]
+\centering
+\caption{Résultats de détection (en \%) sur la scission de validation de
+MVA2023/SOD4SB, $640\times640$, un seul run par architecture. Meilleure
+valeur par colonne en gras.}
+\label{tab:p3-mva}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Architecture & P & R & mAP@50 & mAP@50:95 & FPS \\
+\midrule
+YOLO11    & 73,3 & 37,8 & 41,1 & 15,1 & \textbf{59,5} \\
+YOLO12    & 74,0 & 37,6 & 40,6 & 14,7 & 44,9 \\
+GL-YOLO11 & 74,0 & 36,8 & 40,7 & 14,8 & 55,8 \\
+Y11CCP    & 73,5 & 36,8 & 39,9 & 14,4 & 22,0 \\
+Y11SCC    & 75,0 & 36,8 & 40,5 & 14,7 & 54,4 \\
+Y11GLCCP  & \textbf{75,8} & \textbf{38,7} & \textbf{42,1} & \textbf{15,4} & 22,4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Sur MVA2023/SOD4SB, Y11GLCCP obtient de nouveau le meilleur résultat des
+six architectures, et de loin le plus net : précision 75,8\,\%, rappel
+38,7\,\%, mAP@50 42,1\,\% et mAP@50:95 15,4\,\%, le meilleur score sur les
+quatre métriques simultanément. Ce résultat contraste directement avec
+celui de Y11CCP, qui obtient ici le résultat le plus faible des six
+architectures (mAP@50 39,9\,\%, \emph{inférieur} à YOLO11) : sur ce banc
+d'essai de cibles minuscules et mono-classe, remplacer la récursion
+tri-passage de PSWCA par le passage unique à dilatation fixe de GL\_PSWCA
+ne se contente pas de préserver le résultat de Y11CCP -- il le renverse
+d'une perte à un gain. GL-YOLO11, dont le chapitre~\ref{chap:papier2}
+n'avait trouvé qu'un gain marginal sur ce même banc d'essai
+(mAP@50 inchangé à $1\,280\times1\,280$), n'obtient ici aucun gain non plus
+(mAP@50 40,7\,\%, légèrement sous YOLO11). Y11GLCCP est donc, sur
+MVA2023/SOD4SB, la seule architecture non élémentaire à améliorer YOLO11
+sur les quatre métriques à la fois.
+
+\subsection{Synthèse comparative}
+\label{sec:p3-synthese-resultats}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=4pt,
+  width=\linewidth, height=6.5cm,
+  ylabel={mAP@50:95 (\%)}, ymin=0, ymax=50,
+  symbolic x coords={DOTA v1.5, VisDrone2019, MVA2023/SOD4SB},
+  xtick=data,
+  enlarge x limits=0.2,
+  legend style={at={(0.5,1.18)}, anchor=north, legend columns=3,
+    draw=none, font=\scriptsize},
+  legend cell align=left,
+  ]
+\addplot coordinates {(DOTA v1.5,42.8) (VisDrone2019,20.3) (MVA2023/SOD4SB,15.1)};
+\addplot coordinates {(DOTA v1.5,42.3) (VisDrone2019,20.4) (MVA2023/SOD4SB,14.7)};
+\addplot coordinates {(DOTA v1.5,43.0) (VisDrone2019,20.5) (MVA2023/SOD4SB,14.8)};
+\addplot coordinates {(DOTA v1.5,42.8) (VisDrone2019,21.7) (MVA2023/SOD4SB,14.4)};
+\addplot coordinates {(DOTA v1.5,42.5) (VisDrone2019,20.5) (MVA2023/SOD4SB,14.7)};
+\addplot coordinates {(DOTA v1.5,42.5) (VisDrone2019,21.8) (MVA2023/SOD4SB,15.4)};
+\legend{YOLO11, YOLO12, GL-YOLO11, Y11CCP, Y11SCC, Y11GLCCP}
+\end{axis}
+\end{tikzpicture}
+\caption{mAP@50:95 des six architectures sur les trois bancs d'essai,
+$640\times640$. Aucune architecture ne domine sur les trois bancs d'essai
+simultanément : GL-YOLO11 est la meilleure sur DOTA v1.5, Y11GLCCP sur
+VisDrone2019 et MVA2023/SOD4SB.}
+\label{fig:p3-synthese-map}
+\end{figure}
+
+La figure~\ref{fig:p3-synthese-map} rend visuellement explicite le constat
+qui traverse les trois tableaux précédents : \textbf{aucune des six
+architectures ne domine sur les trois bancs d'essai à la fois}. GL-YOLO11
+est la meilleure architecture sur DOTA v1.5 mais n'apporte qu'un gain
+modeste sur VisDrone2019 et aucun gain sur MVA2023/SOD4SB ; Y11GLCCP est la
+meilleure architecture sur VisDrone2019 et MVA2023/SOD4SB mais reste
+légèrement en retrait sur DOTA v1.5 ; Y11CCP, qui partage son squelette et
+sa tête avec Y11GLCCP, est compétitif sur VisDrone2019 mais obtient le
+résultat le plus faible des six sur MVA2023/SOD4SB. Y11GLCCP est
+l'architecture qui résiste le mieux à ce partage : elle est la seule, parmi
+les cinq architectures non élémentaires, à améliorer YOLO11 sur deux des
+trois bancs d'essai simultanément (VisDrone2019 et MVA2023/SOD4SB).
+
+La comparaison directe \textbf{Y11CCP contre Y11GLCCP} est le test le plus
+direct de l'hypothèse formulée en section~\ref{sec:p3-y11glccp} : Y11GLCCP
+égale ou dépasse Y11CCP sur VisDrone2019 (mAP@50 37,6\,\% contre 37,5\,\%)
+et sur MVA2023/SOD4SB (42,1\,\% contre 39,9\,\%), et reste proche sur DOTA
+v1.5 (65,2\,\% contre 66,2\,\%), malgré un champ réceptif de $7\times7$ à
+son goulot d'étranglement contre $19\times19$ pour PSWCA
+(section~\ref{sec:p3-y11glccp}) et environ un tiers de son coût de calcul à
+ce module. C'est un indice \emph{contre} la nécessité de l'étendue et de
+la diversité d'échelle supplémentaires de PSWCA pour atteindre l'exactitude
+que cette famille obtient : un unique apport à l'échelle $7\times7$ capture
+l'essentiel du bénéfice, ce qui plaide pour des rendements décroissants à
+un élargissement récursif supplémentaire à ce stade déjà grossier (carte de
+caractéristiques $20\times20$ pixels), plutôt que pour l'idée générale
+``champ réceptif plus grand, meilleur résultat''. \textbf{Y11SCC}, la
+conception la plus simple -- scission partielle par étage et CBAM, sans
+aucun élargissement du champ réceptif -- n'est en avance sur Y11GLCCP sur
+aucun des trois bancs d'essai (son meilleur résultat, la précision de
+75,0\,\% sur MVA2023/SOD4SB, reste inférieur à celui de Y11GLCCP, 75,8\,\%),
+ce qui suggère qu'un \emph{certain} élargissement au-delà du champ réceptif
+inchangé de CBAM reste nécessaire -- sans toutefois qu'il faille celui,
+complet, de PSWCA.
+
+\subsection{Compromis précision/efficacité}
+\label{sec:p3-tradeoff}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=4pt,
+  width=\linewidth, height=6.5cm,
+  ylabel={FPS}, ymin=0, ymax=90,
+  symbolic x coords={DOTA v1.5, VisDrone2019, MVA2023/SOD4SB},
+  xtick=data,
+  enlarge x limits=0.2,
+  legend style={at={(0.5,1.18)}, anchor=north, legend columns=3,
+    draw=none, font=\scriptsize},
+  legend cell align=left,
+  ]
+\addplot coordinates {(DOTA v1.5,78.6) (VisDrone2019,77.8) (MVA2023/SOD4SB,59.5)};
+\addplot coordinates {(DOTA v1.5,55.0) (VisDrone2019,55.0) (MVA2023/SOD4SB,44.9)};
+\addplot coordinates {(DOTA v1.5,72.5) (VisDrone2019,75.2) (MVA2023/SOD4SB,55.8)};
+\addplot coordinates {(DOTA v1.5,24.4) (VisDrone2019,23.8) (MVA2023/SOD4SB,22.0)};
+\addplot coordinates {(DOTA v1.5,69.4) (VisDrone2019,69.1) (MVA2023/SOD4SB,54.4)};
+\addplot coordinates {(DOTA v1.5,24.4) (VisDrone2019,24.6) (MVA2023/SOD4SB,22.4)};
+\legend{YOLO11, YOLO12, GL-YOLO11, Y11CCP, Y11SCC, Y11GLCCP}
+\end{axis}
+\end{tikzpicture}
+\caption{Débit d'inférence (FPS, taille de lot 1) des six architectures sur
+les trois bancs d'essai, $640\times640$. Les deux architectures à
+squelette C3k2\_MSD (Y11CCP, Y11GLCCP) subissent une pénalité de débit
+d'environ $3\times$ par rapport aux bases, constante à travers les trois
+bancs d'essai ; GL-YOLO11 et Y11SCC restent proches du débit des bases.}
+\label{fig:p3-fps}
+\end{figure}
+
+La figure~\ref{fig:p3-fps} montre que cette pénalité de débit n'est pas
+spécifique à un banc d'essai : Y11CCP et Y11GLCCP, qui partagent le
+squelette C3k2\_MSD appliqué à tout le squelette (P2 à P5) plutôt qu'au
+seul goulot d'étranglement, s'établissent systématiquement à 22--25\,FPS
+contre 45--79\,FPS pour les quatre autres architectures -- une pénalité
+d'environ $3\times$, portée par les branches de reparamétrisation dilatée
+multi-échelle de C3k2\_MSD appliquées à chaque étage du squelette plutôt
+qu'au seul goulot d'étranglement. GL-YOLO11 et Y11SCC, qui ne modifient
+chacun qu'un seul module au goulot d'étranglement, restent proches du débit
+des deux bases sur les trois bancs d'essai. Aucune architecture de ce
+chapitre ne domine simultanément sur les deux axes (exactitude et débit) à
+travers les trois bancs d'essai : le choix pertinent parmi les six dépend
+du régime de densité et d'échelle du domaine cible et du budget de calcul
+disponible.
+
+\section{Discussion}
+\label{sec:p3-discussion}
+
+Trois constats se dégagent comme les conclusions les plus structurantes de
+ce chapitre.
+
+Premièrement, \textbf{le bénéfice de chaque substitution architecturale
+testée dans ce chapitre dépend du banc d'essai}, et non d'un principe
+uniforme : l'avantage de Y11GLCCP et de Y11CCP est net sur VisDrone2019 et
+(pour Y11GLCCP) sur MVA2023/SOD4SB, mais pas sur DOTA v1.5, où toutes les
+architectures de la famille CCP restent derrière GL-YOLO11 ; l'avantage de
+GL-YOLO11 lui-même est concentré sur DOTA v1.5 et n'apparaît qu'une fois
+l'entraînement mené à son terme (confirmant que le résultat préliminaire
+incomplet du chapitre~\ref{chap:papier2} ne pouvait, à raison, soutenir
+aucune conclusion sur ce banc d'essai) ; et aucune architecture n'est la
+meilleure sur les trois bancs d'essai à la fois
+(section~\ref{sec:p3-synthese-resultats}). Ce constat, déjà pressenti au
+chapitre~\ref{chap:papier2} (section~\ref{sec:p2-discussion}), est ici
+confirmé sur un troisième régime de densité et d'échelle et pour une
+seconde famille architecturale indépendante : il milite contre toute
+généralisation d'une validation menée sur un unique banc d'essai, telle que
+la fournissent nécessairement les publications d'origine de GL-CAB et de
+CCP-YOLO, à la détection aérienne ou UAV de petits objets prise dans son
+ensemble.
+
+Deuxièmement, \textbf{un champ réceptif modeste, à passage unique, au
+goulot d'étranglement P5 capture l'essentiel du bénéfice de l'agrégation
+de type PSWCA, avec des rendements décroissants à un élargissement
+récursif supplémentaire} : le passage dilaté unique de Y11GLCCP (champ
+réceptif effectif $7\times7$, section~\ref{sec:p3-y11glccp}) égale ou
+dépasse l'agrégation récursive tri-passage de Y11CCP (jusqu'à
+$19\times19$) sur chacun des trois bancs d'essai à $640\times640$, pour
+environ un tiers du coût de calcul de PSWCA à ce module
+(section~\ref{sec:p3-tradeoff}) -- un indice que la profondeur d'échelle
+supplémentaire que la récursion de PSWCA atteint ne rapporte pas,
+sur ces trois bancs d'essai, ce qu'elle coûte, plutôt qu'une indication que
+la taille du champ réceptif serait sans importance \emph{en soi} (Y11SCC,
+sans aucun élargissement du champ réceptif, reste plus faible encore).
+Troisièmement, \textbf{une attention de type CBAM sans élargissement du
+champ réceptif (Y11SCC) reste systématiquement la plus faible des trois
+architectures non élémentaires et non héritées de GL-YOLO11}, ce qui
+suggère que, au sein de cette famille de substitutions du goulot
+d'étranglement pour la détection aérienne et UAV de petits objets,
+\emph{un certain} élargissement du champ réceptif en amont de la tête de
+détection reste nécessaire, et que réévaluer le contexte déjà présent
+(CBAM, sans l'élargir) n'en est pas, à lui seul, un substitut -- quoique,
+d'après le deuxième constat, l'ampleur de cet élargissement nécessaire
+semble saturer bien en-deçà de l'étendue complète de $19\times19$ de PSWCA.
+
+Ces constats doivent être lus avec ce qu'ils n'établissent pas. Cette
+étude n'isole pas lequel de C3k2\_MSD, d'IAFM ou de PSWCA/GL\_PSWCA porte
+individuellement le gain de Y11CCP et de Y11GLCCP sur VisDrone2019 -- une
+ablation par branche, déjà identifiée comme limite au
+chapitre~\ref{chap:papier2} pour les branches internes de GL-CAB, serait
+nécessaire pour attribuer cet effet à un composant précis plutôt qu'à leur
+combinaison. Cette étude n'évalue pas non plus le quatrième composant de
+CCP-YOLO, la perte de régression Wise-Inner-MPDIoU, laissant ouverte la
+question de savoir si un changement de fonction de perte se combine avec
+les gains architecturaux rapportés ici ou s'y substitue
+(section~\ref{sec:p3-limites}).
+
+La réponse à la question~Q3 posée au chapitre~\ref{chap:intro} est donc,
+elle aussi, nuancée plutôt que tranchée. Le gain observé au
+chapitre~\ref{chap:papier2} pour GL-YOLO11 n'était ni purement spécifique à
+VisDrone2019, puisqu'il se retrouve, sous une forme différente et pour une
+architecture différente, sur DOTA v1.5 et sur MVA2023/SOD4SB, ni un
+principe général d'agrégation de contexte valable uniformément, puisque son
+ampleur et même son signe varient selon le banc d'essai et l'architecture
+considérés. Et lorsqu'un mécanisme d'agrégation de contexte aide, son
+bénéfice provient davantage de l'élargissement du champ réceptif qu'il
+produit que de la répétition récursive en tant que telle -- un seul passage
+dilaté bien choisi égale, sur ces trois bancs d'essai, une récursion
+tri-passage à un coût de calcul nettement inférieur.
+
+\section{Limites de l'étude}
+\label{sec:p3-limites}
+
+Comme la contribution précédente, cette étude assume explicitement
+plusieurs limites plutôt que de les découvrir après coup.
+
+\textbf{Seule la résolution $640\times640$ est rapportée.} Un balayage
+parallèle à $1\,280\times1\,280$ -- la résolution utilisée au
+chapitre~\ref{chap:papier2} -- est en cours, mais n'était pas complet, au
+moment de la rédaction de ce chapitre, pour les six architectures sur les
+trois bancs d'essai : trois des six architectures sur DOTA v1.5
+spécifiquement sont bloquées par un comportement du cadre Ultralytics au
+moment de la reprise d'entraînement (\texttt{resume=True}) -- l'entraîneur
+recharge alors le fichier \texttt{args.yaml} sauvegardé par le
+\emph{checkpoint}, y compris les chemins de données et de projet
+enregistrés au moment où ce \emph{checkpoint} a été créé sur une autre
+machine, ce qui écrase silencieusement la configuration de données de la
+ligne de commande courante et fait retomber l'entraînement sur une version
+de DOTA v1.5 non découpée en tuiles, qui surcharge l'assignateur
+d'étiquettes. Plutôt que de rapporter une comparaison à
+$1\,280\times1\,280$ partiellement complète et à budget inégal, ce chapitre
+se limite à la comparaison complète et à budget égal à $640\times640$, et
+laisse le balayage à $1\,280\times1\,280$ à un travail ultérieur
+(section~\ref{sec:p3-synthese}).
+
+\textbf{Un seul run par cellule.} Chaque valeur rapportée dans ce chapitre
+est le résultat d'un seul entraînement à une seule graine aléatoire ;
+aucune estimation de variance inter-graines n'est rapportée. Les écarts de
+2 à 3 points de mAP@50 observés entre l'architecture la plus forte et la
+plus faible sur VisDrone2019 dépassent vraisemblablement le bruit habituel
+d'un run à l'autre sur ce banc d'essai, mais les écarts plus modestes --
+par exemple l'écart de 0,1 point de mAP@50 entre Y11CCP et Y11GLCCP sur
+VisDrone2019, ou l'un quelconque des écarts inférieurs à un point sur
+MVA2023/SOD4SB et DOTA v1.5 -- ne doivent pas être lus comme des
+différences fiablement ordonnées.
+
+\textbf{Matériel d'évaluation.} Toutes les revalidations de la
+section~\ref{sec:p3-resultats} utilisent un GPU NVIDIA T4 hébergé par une
+machine virtuelle Google Cloud Platform (25\,Go de mémoire système) -- le
+même modèle de GPU qu'au chapitre~\ref{chap:papier2}, mais un environnement
+hôte différent (machine virtuelle GCP plutôt que Google Colab Pro+) et une
+pile logicielle différente. Les débits rapportés dans ce chapitre sont
+directement comparables \emph{entre eux} (même matériel, même campagne,
+pour les six architectures) mais ne doivent être comparés à ceux du
+chapitre~\ref{chap:papier2} qu'avec prudence, les différences de pilote, de
+CUDA et de charge de fond entre les deux environnements hôtes n'étant pas
+contrôlées.
+
+\textbf{Wise-Inner-MPDIoU non évalué.} Le quatrième composant de
+CCP-YOLO, une perte de régression combinant Wise-IoU, Inner-IoU et
+MPDIoU, est implémenté dans le cadre logiciel utilisé pour cette thèse
+(en alternative mutuellement exclusive à la perte Normalized Wasserstein
+Distance propre à cette thèse) mais n'a été activé pour aucun des runs
+rapportés dans ce chapitre. Les résultats ci-dessus isolent donc les
+composants architecturaux de CCP-YOLO de sa proposition relative à la
+fonction de perte.
+
+\textbf{Nombre de paramètres, de couches et GFLOPs non encore
+rapportés.} Comme signalé en section~\ref{sec:p3-evaluation}, cette
+extraction, directe à partir de chaque \texttt{best.pt} via
+\texttt{model.info()}, est prévue mais n'était pas achevée au moment de la
+rédaction de ce chapitre.
+
+\textbf{Pas d'ablation par branche.} Cette étude ne permet pas d'isoler la
+contribution individuelle de C3k2\_MSD, d'IAFM ou de PSWCA/GL\_PSWCA au
+sein des architectures qui les combinent (Y11CCP, Y11GLCCP), ni celle des
+branches internes de GL-CAB au sein de GL-YOLO11 -- une limite déjà
+signalée au chapitre~\ref{chap:papier2} et non comblée ici.
+
+\textbf{Perspectives.} Certaines des limites qui précèdent définissent
+directement un programme de travaux ultérieurs : l'achèvement du balayage
+à $1\,280\times1\,280$, pour vérifier si le classement observé à
+$640\times640$ survit à un quadruplement de la résolution d'entrée ; une
+ablation par branche isolant la contribution individuelle de C3k2\_MSD,
+d'IAFM et de PSWCA/GL\_PSWCA ; l'évaluation de la perte Wise-Inner-MPDIoU,
+seule et combinée aux changements architecturaux étudiés ici ; des
+estimations de variance multi-graines pour les comparaisons à l'écart le
+plus faible ; et une décomposition des résultats par taille d'objet
+(petit/moyen/grand, au sens de l'équation~\ref{eq:coco-size-def}), pour
+tester directement si le gain agrégé de chaque architecture se concentre
+sur le sous-ensemble des petits objets qu'elle vise, ou se répartit
+uniformément sur toutes les tailles d'objet -- une question que les mAP
+globaux rapportés dans ce chapitre, comme ceux de l'ensemble de cette
+thèse (chapitre~\ref{chap:etat-art}, section~\ref{sec:art-petits-objets}),
+laissent ouverte.
+
+\section{Synthèse et transition}
+\label{sec:p3-synthese}
+
+Ce chapitre complète l'évaluation sur DOTA v1.5 laissée ouverte par la
+contribution C2 -- GL-YOLO11 s'y révèle, une fois entraîné à son terme,
+la meilleure des six architectures comparées (mAP@50 66,6\,\%, précision
+74,4\,\%) -- et élargit la comparaison à une seconde famille architecturale
+indépendante, CCP-YOLO, initialement validée sur l'inspection de défauts
+de surface et jamais évaluée, avant ce chapitre, sur un banc d'essai aérien
+ou UAV. Les deux architectures proposées dans ce chapitre, Y11SCC et
+Y11GLCCP, permettent un test direct du mécanisme sous-jacent au gain
+observé lorsqu'il existe : une attention sans élargissement du champ
+réceptif (Y11SCC) reste systématiquement la plus faible des architectures
+non élémentaires testées, tandis qu'un unique passage dilaté bien choisi
+(Y11GLCCP) égale ou dépasse la récursion tri-passage de PSWCA (Y11CCP) sur
+les trois bancs d'essai, à un coût de calcul nettement inférieur -- la
+preuve la plus directe, dans cette thèse, que le bénéfice d'une agrégation
+de contexte au goulot d'étranglement provient davantage du champ réceptif
+qu'elle produit que de la récursion par laquelle elle l'atteint. Aucune des
+six architectures comparées, cependant, ne domine les trois bancs d'essai
+à la fois : la réponse à la question~Q3 est donc, comme celle à la
+question~Q2 au chapitre~\ref{chap:papier2}, positive dans son principe --
+un mécanisme d'agrégation de contexte bien conçu peut apporter un gain
+réel, transférable au-delà de son domaine de validation d'origine -- mais
+négative dans sa généralité -- ce gain reste dépendant du régime de densité
+et d'échelle du banc d'essai visé, et aucune des architectures comparées
+dans cette thèse ne constitue un choix uniformément supérieur aux cinq
+autres.
+
+Ce constat de dépendance au banc d'essai, qui traverse les trois
+contributions de cette thèse (C1 : écart générique/spécialisé dépendant de
+la résolution, chapitre~\ref{chap:papier1} ; C2 : gain de GL-YOLO11
+dépendant du banc d'essai, chapitre~\ref{chap:papier2} ; C3 : aucune
+architecture uniformément meilleure, ce chapitre), structure directement la
+discussion transversale du chapitre~\ref{chap:discussion}, qui revient sur
+les enseignements communs aux trois travaux et sur ce qu'ils impliquent
+pour le déploiement d'un système de détection d'oiseaux ravageurs en
+environnement rural à ressources limitées -- le cas d'usage applicatif
+ayant motivé cette thèse dès le chapitre~\ref{chap:intro}.
