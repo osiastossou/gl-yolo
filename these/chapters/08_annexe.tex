@@ -1,0 +1,119 @@
+Cette annexe rassemble des courbes d'entraînement complémentaires pour les
+six architectures comparées au chapitre~\ref{chap:papier3}
+(YOLO11, YOLO12, GL-YOLO11, Y11CCP, Y11SCC, Y11GLCCP), sur les trois bancs
+d'essai utilisés dans cette thèse (DOTA v1.5, VisDrone2019,
+MVA2023/SOD4SB), à la résolution d'entrée $640\times 640$ et sous le
+budget d'entraînement égal décrit en section~\ref{sec:p3-config}
+(200~époques, mêmes hyperparamètres d'optimisation pour les six
+architectures).
+
+Deux précisions de méthode avant la lecture de ces courbes. Premièrement,
+les valeurs annotées à la fin de chaque courbe de précision, rappel,
+mAP@50 et mAP@50:95 (figures~\ref{fig:ann-metrics-dota},
+\ref{fig:ann-metrics-visdrone} et~\ref{fig:ann-metrics-mva}) correspondent
+à la \emph{dernière époque enregistrée} de l'entraînement, et non à la
+meilleure époque retenue pour l'évaluation finale ; elles diffèrent donc
+légèrement, de quelques dixièmes de point, des valeurs rapportées aux
+tableaux~\ref{tab:p3-dota}, \ref{tab:p3-visdrone} et~\ref{tab:p3-mva}, qui
+restent la référence pour toute comparaison quantitative entre
+architectures. Les courbes elles-mêmes -- leur forme, leur vitesse de
+convergence et leur classement relatif -- sont en revanche directement
+informatives. Deuxièmement, les figures de temps d'entraînement
+(\ref{fig:ann-time-dota}, \ref{fig:ann-time-visdrone}
+et~\ref{fig:ann-time-mva}) mesurent un coût d'entraînement (temps
+cumulé et durée par époque sur l'infrastructure décrite en
+section~\ref{sec:p3-config}), à ne pas confondre avec le débit
+d'inférence (FPS) rapporté aux mêmes tableaux : un entraînement plus long
+ne préjuge pas d'une inférence plus lente, comme le montre par exemple
+Y11SCC, dont l'entraînement reste proche de YOLO11 (figures de temps)
+alors que c'est la modification du goulot d'étranglement, et non celle du
+temps d'entraînement, qui gouverne le débit d'inférence rapporté au
+chapitre~\ref{chap:papier3}.
+
+\section{DOTA v1.5}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{img/appendix/losses_DT.png}
+\caption{Courbes de perte (\emph{box}, \emph{cls}, \emph{DFL}, en
+entraînement et en validation) sur 200 époques, DOTA v1.5,
+$640\times 640$, pour les six architectures comparées au
+chapitre~\ref{chap:papier3}.}
+\label{fig:ann-losses-dota}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{img/appendix/metrics_DT.png}
+\caption{Précision, rappel, mAP@50 et mAP@50:95 en fonction de l'époque
+sur l'ensemble de validation, DOTA v1.5, $640\times 640$. Valeurs
+annotées : dernière époque enregistrée (voir précision de méthode
+ci-dessus).}
+\label{fig:ann-metrics-dota}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{img/appendix/time_DT.png}
+\caption{Temps d'entraînement cumulé et durée par époque, DOTA v1.5,
+$640\times 640$.}
+\label{fig:ann-time-dota}
+\end{figure}
+
+\clearpage
+\section{VisDrone2019}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{img/appendix/losses_VD.png}
+\caption{Courbes de perte (\emph{box}, \emph{cls}, \emph{DFL}, en
+entraînement et en validation) sur 200 époques, VisDrone2019,
+$640\times 640$.}
+\label{fig:ann-losses-visdrone}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{img/appendix/metrics_VD.png}
+\caption{Précision, rappel, mAP@50 et mAP@50:95 en fonction de l'époque
+sur l'ensemble de validation, VisDrone2019, $640\times 640$. Valeurs
+annotées : dernière époque enregistrée.}
+\label{fig:ann-metrics-visdrone}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{img/appendix/time_VD.png}
+\caption{Temps d'entraînement cumulé et durée par époque, VisDrone2019,
+$640\times 640$.}
+\label{fig:ann-time-visdrone}
+\end{figure}
+
+\clearpage
+\section{MVA2023/SOD4SB}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{img/appendix/losses_MVA.png}
+\caption{Courbes de perte (\emph{box}, \emph{cls}, \emph{DFL}, en
+entraînement et en validation) sur 200 époques, MVA2023/SOD4SB,
+$640\times 640$.}
+\label{fig:ann-losses-mva}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{img/appendix/metrics_MVA.png}
+\caption{Précision, rappel, mAP@50 et mAP@50:95 en fonction de l'époque
+sur l'ensemble de validation, MVA2023/SOD4SB, $640\times 640$. Valeurs
+annotées : dernière époque enregistrée.}
+\label{fig:ann-metrics-mva}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{img/appendix/time_MVA.png}
+\caption{Temps d'entraînement cumulé et durée par époque,
+MVA2023/SOD4SB, $640\times 640$.}
+\label{fig:ann-time-mva}
+\end{figure}
