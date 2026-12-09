@@ -1,0 +1,302 @@
+\section{Synthèse des contributions}
+\label{sec:conc-synthese}
+
+Cette thèse est partie d'un problème circonscrit -- la lutte contre les
+oiseaux ravageurs dans les champs de riz du Sénégal
+(chapitre~\ref{chap:intro}) -- et a progressivement reformulé ce problème
+en un verrou technique plus général et plus largement transférable : la
+détection de petits objets dans l'imagerie aérienne et UAV, sous une
+contrainte de temps réel compatible avec un déploiement sur du matériel
+accessible. Trois contributions, menées successivement, répondent chacune
+à l'une des trois questions de recherche posées au
+chapitre~\ref{chap:intro} (section~\ref{sec:intro-problematique}).
+
+La contribution~C1 (chapitre~\ref{chap:papier1}) établit empiriquement que
+la réponse à la question~Q1 -- les modèles génériques suffisent-ils ? --
+dépend entièrement de la taille apparente de la cible : YOLOv8, détecteur
+générique rapide, domine sur des oiseaux de grande taille apparente mais
+s'effondre relativement à un détecteur spécialisé (C3Det) dès que cette
+taille diminue, un renversement de classement presque total entre les
+configurations D1 et D2. Ce constat, à la fois attendu et structurant,
+oriente le reste de la thèse vers une troisième voie : ni un détecteur
+générique sans adaptation, ni un détecteur spécialisé trop coûteux pour un
+déploiement temps réel, mais une modification architecturale ciblée d'un
+détecteur déjà rapide.
+
+La contribution~C2 (chapitre~\ref{chap:papier2}) teste cette troisième
+voie pour la première fois, en substituant GL-CAB à SPPF au goulot
+d'étranglement P5 de YOLO11. La réponse à la question~Q2 -- une
+modification ciblée suffit-elle ? -- est positive dans son principe : un
+gain net est observé sur VisDrone2019, sans coût de calcul ni
+d'entraînement notable. Elle reste cependant négative dans sa généralité :
+le même gain est marginal sur MVA2023/SOD4SB et nul, sous un protocole
+alors incomplet, sur DOTA v1.5 -- un résultat préliminaire qui motive
+directement la contribution suivante.
+
+La contribution~C3 (chapitre~\ref{chap:papier3}) complète cette évaluation
+sous un budget d'entraînement rigoureusement égal pour six architectures
+sur trois bancs d'essai, et répond à la question~Q3 -- ce gain se
+généralise-t-il, et par quel mécanisme ? -- par un double constat.
+D'une part, GL-YOLO11 se révèle, une fois entraîné à son terme, la
+meilleure des six architectures sur DOTA v1.5, inversant le résultat
+préliminaire de C2 plutôt que de le confirmer. D'autre part, la comparaison
+directe entre Y11CCP (récursion tri-passage de PSWCA) et Y11GLCCP
+(passage unique à dilatation fixe, proposé dans cette thèse) montre que le
+second égale ou dépasse le premier sur les trois bancs d'essai, à environ
+un tiers de son coût de calcul -- un indice que le bénéfice d'une
+agrégation de contexte au goulot d'étranglement provient davantage du
+champ réceptif qu'elle produit que de la récursion par laquelle elle
+l'atteint. Aucune des six architectures comparées, toutefois, ne domine
+les trois bancs d'essai simultanément : la dépendance au régime de
+données, déjà observée pour C1 et C2, se confirme une troisième fois.
+
+Le chapitre~\ref{chap:discussion} a montré que ces trois résultats,
+obtenus à des moments différents et sous des protocoles qui ont eux-mêmes
+évolué, convergent vers un même enseignement : aucun modèle, aucune
+architecture et aucun mécanisme d'agrégation de contexte testé dans cette
+thèse ne s'impose uniformément, indépendamment du régime de densité et
+d'échelle du banc d'essai visé. Cet enseignement, plus que la supériorité
+d'une architecture particulière, constitue la contribution la plus
+générale de cette thèse.
+
+\section{Contributions méthodologiques transversales}
+\label{sec:conc-methode}
+
+Au-delà des trois résultats empiriques résumés ci-dessus, cette thèse met
+en œuvre, de façon cohérente à travers ses trois contributions, plusieurs
+pratiques méthodologiques qui ne sont spécifiques à aucune architecture
+particulière et qui pourraient se transposer à d'autres études
+comparatives en détection de petits objets.
+
+\textbf{La substitution contrôlée comme protocole de causalité partielle.}
+Les trois architectures proposées ou réimplémentées dans cette thèse
+(GL-YOLO11, Y11CCP, Y11SCC, Y11GLCCP) modifient toutes YOLO11 par
+substitution d'un ou plusieurs modules existants, à forme de tenseur
+d'entrée et de sortie inchangée, plutôt que par une reconception du
+squelette dans son ensemble (chapitres~\ref{chap:papier2}
+et~\ref{chap:papier3}). Ce choix de conception permet d'attribuer tout
+écart de performance observé au module substitué plutôt qu'à une
+modification concurrente d'un autre point de l'architecture -- une
+garantie plus forte qu'une comparaison entre architectures qui diffèrent
+sur plusieurs axes à la fois, même si elle n'isole pas, à elle seule, la
+contribution de chaque sous-composant d'un module composite
+(chapitre~\ref{chap:discussion}, section~\ref{sec:disc-limites}).
+
+\textbf{L'entraînement à budget égal comme condition de comparabilité.}
+Le chapitre~\ref{chap:papier3} (section~\ref{sec:p3-config}) a montré,
+par contraste direct avec l'évaluation préliminaire du
+chapitre~\ref{chap:papier2}, qu'un résultat négatif obtenu sous un budget
+d'entraînement inachevé ne peut pas être distingué d'un résultat négatif
+réel sans compléter cet entraînement : GL-YOLO11, jugé sans gain sur DOTA
+v1.5 sous un budget incomplet, s'y révèle au contraire la meilleure des six
+architectures une fois cet entraînement mené à son terme. Entraîner
+chaque configuration comparée jusqu'au même nombre d'époques, plutôt que
+jusqu'à un critère d'arrêt propre à chacune, est une condition minimale
+mais nécessaire de toute comparaison architecturale de ce type.
+
+\textbf{La mesure indépendante de la distribution de tailles d'objets.}
+Plutôt que de citer la proportion de petits objets rapportée par chaque
+banc d'essai dans sa publication d'origine, cette thèse mesure directement,
+sur les fichiers d'annotation des scissions localement utilisées, l'aire
+exacte de chaque instance et sa classification petite/moyenne/grande selon
+le seuil COCO (chapitre~\ref{chap:etat-art}, section~\ref{sec:art-bancs}).
+Cette mesure indépendante, répétée séparément par scission
+(figure~\ref{fig:art-object-sizes-split}), a permis de confirmer, plutôt
+que de supposer, que les trois bancs d'essai utilisés occupent des régimes
+réellement distincts du continuum petit/grand objet -- une vérification
+directement utile pour choisir des bancs d'essai contrastés plutôt que
+redondants dans une étude future.
+
+\textbf{La comparaison à plusieurs bancs d'essai plutôt qu'à un seul.}
+Chacune des trois contributions évalue ses modèles sur au moins deux
+régimes de données contrastés plutôt que sur un seul, un choix qui a
+directement permis de mettre en évidence la dépendance au banc d'essai
+documentée au chapitre~\ref{chap:discussion}
+(section~\ref{sec:disc-bancs-essai}) plutôt que de la laisser masquée par
+un protocole plus restreint. Cette pratique, plus coûteuse en temps de
+calcul qu'une validation sur un seul jeu de données, est directement
+responsable de ce que cette thèse considère comme son enseignement le
+plus robuste.
+
+\section{Limites globales de la thèse}
+\label{sec:conc-limites}
+
+Le chapitre~\ref{chap:discussion} (section~\ref{sec:disc-limites}) a déjà
+détaillé quatre limites méthodologiques communes aux trois contributions :
+l'évaluation sur la seule scission de validation, l'absence de
+réplication multi-graines, l'absence d'ablation par composant, et
+l'absence de test de généralisation inter-domaines. Trois limites
+supplémentaires, de portée plus large que celles déjà discutées, méritent
+d'être signalées ici pour délimiter précisément le périmètre de cette
+thèse dans son ensemble.
+
+\textbf{Un seul point de l'espace de conception YOLO.} Cette thèse
+explore exclusivement des modifications du goulot d'étranglement et,
+pour la famille CCP, du squelette et de la tête de fusion d'un détecteur
+de la famille YOLO, à l'échelle \emph{nano} uniquement. Elle ne teste ni
+d'autres échelles de modèle (\emph{small}, \emph{medium}, \emph{large}),
+où le compromis précision/coût de calcul pourrait favoriser des
+architectures différentes de celles identifiées ici, ni d'autres points
+d'intervention possibles (tête de détection, fonction d'assignation
+d'étiquettes, fonction de perte au-delà de la seule régression de boîte).
+Les enseignements de cette thèse (chapitre~\ref{chap:discussion}) sont
+donc établis pour un point précis, et non nécessairement représentatif,
+de cet espace de conception bien plus vaste.
+
+\textbf{Aucune validation sur matériel embarqué représentatif.} Comme
+discuté en section~\ref{sec:disc-usage} du chapitre précédent, les trois
+contributions mesurent leur débit d'inférence sur des GPU de qualité
+serveur ou de centre de données, choisis pour leur accessibilité
+financière relative plutôt que pour leur représentativité d'un module
+embarqué à bas coût. Le compromis précision/débit documenté par cette
+thèse reste donc une mesure relative entre architectures sur un matériel
+donné, et non une estimation directement transposable à la latence qu'un
+dispositif de terrain réel observerait.
+
+\textbf{Aucun système de détection et de dissuasion complet n'a été
+construit ni testé sur le terrain.} Cette thèse répond à un verrou
+technique de vision par ordinateur -- détecter de petits objets de façon
+fiable et rapide -- qui conditionne, sans l'épuiser, le système applicatif
+plus large qui a motivé ce travail dès le chapitre~\ref{chap:intro} :
+détecter un oiseau ravageur en approche, puis déclencher un dispositif de
+dissuasion ciblée. Aucune des trois contributions n'intègre de dispositif
+de dissuasion effectif, ni ne teste l'ensemble de la chaîne (acquisition
+d'image, détection, déclenchement) dans des conditions de terrain réelles,
+avec les contraintes supplémentaires que ces conditions imposeraient
+(variation météorologique, vieillissement du matériel, alimentation
+électrique en zone rurale). Cette thèse construit et valide la capacité de
+détection ; elle ne construit pas le système qui en ferait usage.
+
+\section{Perspectives de recherche}
+\label{sec:conc-perspectives}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=0.5cm and 0.6cm,
+  item/.style={draw, rounded corners, align=left, text width=5.1cm,
+    minimum height=0.9cm, font=\small, inner sep=6pt},
+  head/.style={font=\bfseries\small},
+  ]
+  \node[head] (hct) {Court terme (prolongements directs)};
+  \node[item, below=0.3cm of hct] (ct1) {Achever le balayage à
+  $1\,280\times1\,280$ pour les six architectures (ch.~\ref{chap:papier3})};
+  \node[item, below=of ct1] (ct2) {Ablation par branche : C3k2\_MSD,
+  IAFM, PSWCA/GL\_PSWCA, et branches internes de GL-CAB};
+  \node[item, below=of ct2] (ct3) {Estimations de variance multi-graines
+  sur les comparaisons à l'écart le plus faible};
+  \node[item, below=of ct3] (ct4) {Décomposition des résultats par
+  taille d'objet (petit/moyen/grand)};
+  \node[item, below=of ct4] (ct5) {Faire varier systématiquement le taux
+  de dilatation d'un module à passage unique, à coût de calcul fixé};
+
+  \node[head, right=1.6cm of hct] (hlt) {Long terme (structurants)};
+  \node[item, below=0.3cm of hlt] (lt1) {Validation sur matériel
+  embarqué représentatif d'un déploiement rural à ressources limitées};
+  \node[item, below=of lt1] (lt2) {Test de généralisation inter-domaines
+  (entraîné sur un banc d'essai, évalué sur un autre sans réglage fin)};
+  \node[item, below=of lt2] (lt3) {Exploration d'autres échelles de
+  modèle (\emph{small}, \emph{medium}) et d'autres points d'intervention};
+  \node[item, below=of lt3] (lt4) {Intégration à un système complet de
+  détection et de dissuasion ciblée};
+  \node[item, below=of lt4] (lt5) {Validation de terrain dans les
+  champs de riz du Sénégal ayant motivé cette thèse};
+\end{tikzpicture}
+\caption{Programme de travaux futurs identifié par cette thèse, organisé
+du plus directement accessible (prolongements techniques des
+chapitres~\ref{chap:papier2} et~\ref{chap:papier3}) au plus structurant
+(retour complet au cas d'usage applicatif du chapitre~\ref{chap:intro}).}
+\label{fig:conc-perspectives}
+\end{figure}
+
+La figure~\ref{fig:conc-perspectives} organise les perspectives de cette
+thèse en deux groupes, du plus directement accessible -- des
+prolongements techniques qui complètent ou approfondissent un résultat déjà
+obtenu -- au plus structurant -- des travaux qui dépassent le périmètre de
+cette thèse et renouent avec le cas d'usage applicatif qui l'a motivée.
+
+\textbf{Prolongements à court terme.} Plusieurs limites identifiées aux
+chapitres~\ref{chap:papier2}, \ref{chap:papier3} et~\ref{chap:discussion}
+définissent directement un prolongement technique. L'achèvement du
+balayage à $1\,280\times1\,280$ pour les six architectures de C3, déjà en
+cours au moment de la rédaction de ce manuscrit
+(section~\ref{sec:p3-limites}), permettrait de vérifier si le classement
+observé à $640\times640$ survit à un quadruplement de la résolution
+d'entrée, et d'examiner plus directement la dépendance à la résolution
+mise en évidence au chapitre~\ref{chap:discussion}
+(section~\ref{sec:disc-resolution}) en la faisant varier, cette fois,
+pour les six architectures plutôt que pour la seule GL-YOLO11. Une
+ablation par branche -- des trois branches de GL-CAB, et des trois
+composants de C3k2\_MSD, IAFM et PSWCA/GL\_PSWCA -- permettrait d'attribuer
+le gain déjà observé à un composant précis plutôt qu'à la combinaison
+testée dans cette thèse. Des estimations de variance multi-graines,
+en particulier pour les comparaisons à l'écart le plus faible (Y11CCP
+contre Y11GLCCP sur VisDrone2019, chapitre~\ref{chap:papier3}),
+établiraient avec certitude ce que cette thèse ne peut, à un seul run par
+configuration, que suggérer. Une décomposition des résultats par taille
+d'objet testerait directement si le gain agrégé de chaque architecture se
+concentre sur le sous-ensemble des petits objets qu'elle vise, ou se
+répartit plus uniformément sur toutes les tailles -- une question laissée
+ouverte par les mAP globaux rapportés dans cette thèse
+(chapitre~\ref{chap:etat-art}, section~\ref{sec:art-petits-objets}).
+Enfin, l'enseignement transversal~III du chapitre~\ref{chap:discussion}
+(section~\ref{sec:disc-recursion}) -- un champ réceptif modeste à passage
+unique capture l'essentiel du bénéfice d'une agrégation récursive plus
+coûteuse -- appelle une expérience conçue spécifiquement pour le tester :
+faire varier le seul taux de dilatation d'un module à passage unique, à
+coût de calcul fixé, plutôt que de comparer deux mécanismes qui diffèrent
+par ailleurs sur plusieurs axes (nombre de branches, position des
+activations).
+
+\textbf{Travaux à plus long terme.} D'autres perspectives dépassent le
+périmètre technique de cette thèse et renouent directement avec le cas
+d'usage applicatif qui l'a motivée. La validation de l'architecture la
+plus prometteuse de cette thèse sur un matériel réellement représentatif
+d'un déploiement rural à ressources limitées -- et non plus seulement sur
+un GPU de centre de données -- est la perspective la plus directement
+actionnable pour combler l'écart identifié en
+section~\ref{sec:disc-usage} du chapitre précédent. Un test de
+généralisation inter-domaines, entraînant un modèle sur un banc d'essai
+public puis l'évaluant, sans réglage fin, sur des images acquises dans les
+conditions réelles du terrain visé, répondrait à une question plus
+exigeante que celle posée par la comparaison multi-bancs d'essai déjà
+menée dans cette thèse. L'exploration d'autres échelles de modèle que
+\emph{nano}, et d'autres points d'intervention architecturale que ceux
+étudiés ici, élargirait l'espace de conception couvert par cette thèse --
+restreint, comme rappelé en section~\ref{sec:conc-limites}, à un seul
+point de cet espace bien plus vaste. Enfin, et c'est la perspective la
+plus structurante, intégrer la capacité de détection construite par cette
+thèse à un système complet de détection et de dissuasion ciblée, puis le
+valider sur le terrain dans les champs de riz du Sénégal ayant motivé ce
+travail dès son premier chapitre, referait boucler le glissement inverse
+de celui qui a ouvert cette thèse (chapitre~\ref{chap:intro},
+section~\ref{sec:intro-verrou}) : du verrou technique générique, résolu
+partiellement par les trois contributions de ce manuscrit, de retour vers
+le problème applicatif précis qui en a motivé la résolution.
+
+\section{Mot de la fin}
+\label{sec:conc-final}
+
+Cette thèse a cherché à répondre à une question d'apparence simple --
+comment détecter un oiseau qui n'occupe que quelques pixels dans une
+image, assez tôt et assez vite pour qu'une dissuasion ciblée puisse
+intervenir -- et a montré, à travers trois contributions successives,
+que la réponse la plus honnête à cette question n'est pas un modèle
+unique, mais une compréhension plus fine de la façon dont le bénéfice
+d'une modification architecturale dépend du régime de données auquel elle
+est confrontée. Les trois contributions de cette thèse établissent qu'une
+modification ciblée d'un détecteur déjà rapide peut combler une partie
+substantielle de l'écart entre détecteurs génériques et détecteurs
+spécialisés pour les petits objets, sans en payer le coût de calcul ; que
+ce bénéfice, lorsqu'il existe, provient davantage du champ réceptif
+produit par la modification que de la complexité du mécanisme qui
+l'atteint ; et qu'aucune des architectures comparées, aussi soigneusement
+conçue soit-elle, ne s'impose uniformément à travers les régimes de
+densité et d'échelle que peut rencontrer un système de détection déployé
+en conditions réelles. C'est précisément cette dernière leçon -- qu'il
+n'existe probablement pas de solution architecturale universelle à la
+détection de petits objets, mais un ensemble de compromis dont le bon
+arbitrage dépend du domaine cible et du budget de calcul disponible --
+qui devrait guider le choix et la conception de tout système futur
+cherchant, comme celui qui a motivé cette thèse, à protéger une récolte
+par une détection fiable plutôt que par une réponse indiscriminée.

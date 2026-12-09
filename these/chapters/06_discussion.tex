@@ -1,0 +1,491 @@
+Ce chapitre relie les enseignements des trois contributions présentées aux
+chapitres~\ref{chap:papier1}, \ref{chap:papier2} et~\ref{chap:papier3},
+plutôt que de les résumer séparément -- chaque chapitre de contribution
+comporte déjà sa propre section de discussion et de limites
+(sections~\ref{sec:p1-discussion}--\ref{sec:p1-limites},
+\ref{sec:p2-discussion}--\ref{sec:p2-limites}
+et~\ref{sec:p3-discussion}--\ref{sec:p3-limites}). L'objet de ce chapitre
+est de faire apparaître ce qui, pris ensemble plutôt qu'un travail à la
+fois, structure l'ensemble de cette thèse : un constat empirique répété
+sous trois formes différentes (section~\ref{sec:disc-bancs-essai}), deux
+questions de conception transversales que les trois contributions
+éclairent chacune partiellement (sections~\ref{sec:disc-philosophie}
+et~\ref{sec:disc-recursion}), une dépendance à la résolution d'entrée
+longtemps restée implicite (section~\ref{sec:disc-resolution}), ce que ces
+constats impliquent pour le cas d'usage applicatif ayant motivé cette
+thèse (section~\ref{sec:disc-usage}), et les limites méthodologiques
+communes aux trois travaux (section~\ref{sec:disc-limites}).
+
+\section{Synthèse des trois contributions}
+\label{sec:disc-synthese}
+
+Le tableau~\ref{tab:disc-synthese} rassemble, pour chacune des trois
+contributions, la question de recherche à laquelle elle répond, la
+comparaison empirique qu'elle met en œuvre et le constat principal qui en
+résulte. Cette vue d'ensemble complète celle déjà fournie par le
+tableau~\ref{tab:intro-contributions} (chapitre~\ref{chap:intro}), centré
+sur le statut de publication et le protocole, en mettant cette fois
+l'accent sur ce que chaque contribution établit empiriquement.
+
+\begin{table}[htbp]
+\centering
+\caption{Synthèse des trois contributions de cette thèse : question posée,
+comparaison effectuée, constat principal.}
+\label{tab:disc-synthese}
+\small
+\begin{tabular}{p{0.9cm}p{3.5cm}p{3.9cm}p{4.3cm}}
+\toprule
+Contrib. & Question (ch.~\ref{chap:intro}) & Comparaison & Constat
+principal \\
+\midrule
+C1 & Q1 : les modèles génériques suffisent-ils ? & YOLOv8 / Faster R-CNN /
+C3Det, sur D1 (haute résolution), D2 (basse résolution), D3 (mixte) &
+Le classement se renverse presque entièrement entre D1 et D2 : aucun
+modèle ne domine indépendamment de la taille apparente de la cible \\
+C2 & Q2 : une modification ciblée du goulot d'étranglement suffit-elle ? &
+YOLO11 / YOLO12 / GL-YOLO11 (SPPF~$\to$~GL-CAB), sur VisDrone2019 et
+MVA2023/SOD4SB à $1\,280\times1\,280$ & Gain net sur VisDrone2019, marginal
+sur MVA2023/SOD4SB, nul (préliminaire) sur DOTA v1.5 \\
+C3 & Q3 : ce gain se généralise-t-il, et par quel mécanisme ? & Six
+architectures (YOLO11, YOLO12, GL-YOLO11, Y11CCP, Y11SCC, Y11GLCCP), sur
+DOTA v1.5, VisDrone2019 et MVA2023/SOD4SB à $640\times640$, budget
+d'entraînement égal & Aucune architecture ne domine les trois bancs
+d'essai ; un passage unique à dilatation fixe (Y11GLCCP) égale une
+récursion tri-passage (Y11CCP/PSWCA) à un tiers du coût de calcul \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Lues ensemble, ces trois lignes convergent vers un même type de réponse :
+chacune des trois questions reçoit une réponse \emph{positive dans son
+principe} -- un détecteur spécialisé peut aider (C1), une modification
+architecturale ciblée peut suffire (C2), ce bénéfice peut en partie se
+généraliser à une seconde famille architecturale et se reproduire par un
+mécanisme moins coûteux (C3) -- mais \emph{négative dans sa généralité} :
+aucune des trois contributions n'identifie un modèle, une architecture ou
+un mécanisme qui s'impose uniformément, indépendamment du régime de
+données visé. La section suivante revient sur ce constat répété, pour
+établir qu'il ne s'agit pas d'une coïncidence entre trois expériences
+indépendantes, mais d'un résultat robuste à la façon dont on fait varier le
+protocole.
+
+\section{Enseignement transversal~I : la dépendance au banc d'essai comme résultat robuste}
+\label{sec:disc-bancs-essai}
+
+Ce que les trois contributions de cette thèse ont en commun n'est pas leur
+objet -- elles comparent des modèles entièrement différents (C1), une
+seule architecture à deux bases (C2), puis six architectures à trois bancs
+d'essai (C3) -- mais la forme de leur résultat le plus robuste. Le
+tableau~\ref{tab:disc-synthese} montre que ce même constat --
+\emph{le classement des modèles comparés dépend du régime de données}, et
+non d'un ordre total, universellement valable, entre eux -- apparaît à
+chaque fois que le protocole fait varier un facteur contrôlé : la
+résolution apparente de la cible (C1, D1 contre D2), le banc d'essai (C2,
+VisDrone2019 contre MVA2023/SOD4SB), ou les deux simultanément, croisés
+avec six architectures plutôt qu'avec trois modèles ou une seule
+substitution (C3).
+
+Ce qui rend ce résultat robuste plutôt que fortuit est précisément qu'il
+se reproduit sous trois protocoles de nature différente. Dans C1, le
+facteur qui fait basculer le classement est contrôlé \emph{par
+construction} : D1 et D2 partagent le même effectif exact d'images
+ravageur/non-ravageur (section~\ref{sec:p1-donnees}), de sorte que la
+taille apparente de la cible reste la seule différence saillante entre les
+deux configurations plutôt qu'un effet confondu de taille d'échantillon.
+Le renversement de classement observé -- YOLOv8 en tête sur D1, C3Det en
+tête sur D2, Faster R-CNN jamais en tête -- ne peut donc pas s'expliquer
+par autre chose que la taille apparente elle-même. Dans C2, le facteur qui
+fait basculer le résultat est le banc d'essai dans son ensemble plutôt
+qu'une variable isolée en son sein : VisDrone2019 (dense, multi-classe,
+61,3\,\% de petits objets) et MVA2023/SOD4SB (mono-classe, 89,1\,\% de
+petits objets, figure~\ref{fig:art-object-sizes}) diffèrent sur plusieurs
+axes à la fois (densité, nombre de classes, degré d'extrémité de la petite
+taille), de sorte que le contraste de résultat (gain net contre gain
+marginal) ne peut être attribué à un facteur unique, mais reste
+néanmoins total et reproductible. Dans C3, enfin, le même contraste se
+reproduit une troisième fois, sous un protocole d'entraînement à budget
+rigoureusement égal pour les six architectures et sur un troisième banc
+d'essai (DOTA v1.5) qui diffère des deux premiers par son style
+d'annotation (boîtes orientées) et sa structure de classes (une classe
+dominante de petits véhicules au sein d'une longue traîne de grandes
+structures, section~\ref{sec:art-aerien}) : GL-YOLO11, la seule
+architecture testée sur les trois bancs d'essai à travers les
+chapitres~\ref{chap:papier2} et~\ref{chap:papier3}, y est la meilleure des
+six sur DOTA v1.5 mais seulement modeste sur VisDrone2019 et nulle sur
+MVA2023/SOD4SB -- l'inverse de Y11GLCCP, qui domine sur les deux derniers
+mais reste légèrement en retrait sur le premier.
+
+Il est tentant de lire cette dépendance au banc d'essai comme une limite
+de cette thèse plutôt que comme l'un de ses résultats. Les deux lectures
+ne s'opposent pas : c'est précisément parce que cette thèse a délibérément
+choisi d'évaluer chaque contribution sur plusieurs régimes de densité et
+d'échelle contrastés, plutôt que de se limiter à un seul banc d'essai
+comme le font nécessairement les publications d'origine de GL-CAB et de
+CCP-YOLO (chapitre~\ref{chap:papier3}, section~\ref{sec:p3-litterature}),
+que cette dépendance a pu être mise en évidence plutôt que masquée par un
+choix de protocole plus restreint. Un travail qui n'aurait évalué
+GL-YOLO11 que sur VisDrone2019, par exemple, aurait conclu à un gain net et
+généralisable ; ce n'est que la confrontation à MVA2023/SOD4SB puis à DOTA
+v1.5 qui révèle que ce gain ne l'est pas. Cette thèse ne résout donc pas
+la dépendance au banc d'essai des mécanismes d'agrégation de contexte pour
+la détection de petits objets -- elle la documente, de façon répétée et
+sous trois protocoles différents, comme un phénomène robuste avec lequel
+la conception de futures architectures devra composer plutôt qu'espérer le
+contourner par un mécanisme suffisamment général.
+
+\section{Enseignement transversal~II : substitution ciblée contre refonte complète}
+\label{sec:disc-philosophie}
+
+Les six architectures comparées au chapitre~\ref{chap:papier3} se
+répartissent naturellement en trois familles selon l'étendue de la
+modification qu'elles apportent à YOLO11 : une substitution confinée à un
+seul module au goulot d'étranglement P5 (GL-YOLO11, Y11SCC), une
+modification répartie sur trois composants à la fois -- squelette, tête
+de fusion et goulot d'étranglement -- (Y11CCP, Y11GLCCP), et une refonte
+complète du squelette autour d'un mécanisme d'attention (YOLO12, qui n'est
+pas construit sur YOLO11 mais en constitue l'évolution directe au sein de
+la même famille de détecteurs, section~\ref{sec:art-yolo-evolution}). Le
+chapitre~\ref{chap:papier2} (section~\ref{sec:p2-discussion}) avait déjà
+observé ce contraste entre GL-YOLO11 et YOLO12 ; le
+chapitre~\ref{chap:papier3} permet de le compléter avec une troisième
+famille, celle des architectures CCP, et de le quantifier plus précisément
+par le débit d'inférence mesuré pour les six architectures.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=16pt,
+  width=0.85\linewidth, height=6.5cm,
+  ylabel={Facteur de ralentissement moyen (par rapport à YOLO11)},
+  ymin=0, ymax=3.5,
+  symbolic x coords={YOLO11, YOLO12, GL-YOLO11, Y11SCC, Y11CCP, Y11GLCCP},
+  xtick=data,
+  x tick label style={rotate=20, anchor=east, font=\small},
+  enlarge x limits=0.12,
+  nodes near coords, every node near coord/.append style={font=\scriptsize},
+  ]
+\addplot[fill=blue!25] coordinates {(YOLO11,1.00) (YOLO12,1.39) (GL-YOLO11,1.06) (Y11SCC,1.12) (Y11CCP,3.08) (Y11GLCCP,3.02)};
+\end{axis}
+\end{tikzpicture}
+\caption{Facteur de ralentissement moyen de chaque architecture par
+rapport à YOLO11, calculé en divisant le FPS moyen de YOLO11 sur les trois
+bancs d'essai par celui de chaque architecture (moyenne non pondérée des
+FPS des tableaux~\ref{tab:p3-dota}--\ref{tab:p3-mva}, $640\times640$, GPU
+T4 GCP). Les deux architectures qui ne modifient qu'un seul module au
+goulot d'étranglement (GL-YOLO11, Y11SCC) restent proches du débit de
+référence ; les deux architectures qui modifient le squelette entier en
+plus du goulot d'étranglement (Y11CCP, Y11GLCCP) subissent une pénalité
+d'environ $3\times$ ; la refonte complète du squelette de YOLO12 se situe
+à une position intermédiaire.}
+\label{fig:disc-ralentissement}
+\end{figure}
+
+La figure~\ref{fig:disc-ralentissement} rend ce contraste quantitatif :
+GL-YOLO11 et Y11SCC, qui ne modifient qu'un seul module, restent à moins de
+$1,2\times$ le débit de YOLO11 ; Y11CCP et Y11GLCCP, dont le squelette
+C3k2\_MSD applique des branches de reparamétrisation dilatée multi-échelle
+à chaque étage plutôt qu'au seul goulot d'étranglement
+(chapitre~\ref{chap:papier3}, section~\ref{sec:p3-tradeoff}), subissent une
+pénalité d'environ $3\times$ ; YOLO12, dont le squelette est intégralement
+reconstruit autour de l'attention par zones mais sans changement du budget
+de paramètres, occupe une position intermédiaire ($1,39\times$), portée
+non par un nombre de paramètres supérieur mais par un nombre de couches
+bien plus élevé (159 contre 101 pour YOLO11,
+chapitre~\ref{chap:papier2}, tableaux~\ref{tab:p2-visdrone-eff}
+et~\ref{tab:p2-mva-eff}).
+
+Ce contraste ne se limite pas au débit d'inférence : il se retrouve, de
+façon encore plus nette, dans le gain d'exactitude que chaque famille
+rapporte à son coût. GL-YOLO11 reste, parmi les cinq architectures non
+élémentaires comparées dans cette thèse, celle dont le rapport entre le
+gain observé et le coût de calcul engagé est le plus favorable -- un gain
+net sur DOTA v1.5 (chapitre~\ref{chap:papier3}) et sur VisDrone2019
+(chapitre~\ref{chap:papier2}, à $1\,280\times1\,280$) pour une pénalité de
+débit quasiment nulle. Y11CCP et Y11GLCCP, à l'inverse, paient une
+pénalité de débit considérable pour un gain qui, bien que réel sur
+VisDrone2019 et (pour Y11GLCCP) sur MVA2023/SOD4SB, ne dépasse jamais
+quelques points de mAP. Cette asymétrie invite à nuancer une intuition de
+conception répandue, selon laquelle modifier davantage de composants
+devrait mécaniquement apporter un bénéfice plus large : dans les six
+architectures comparées par cette thèse, c'est au contraire la
+modification la plus restreinte (un seul module, au seul goulot
+d'étranglement) qui obtient, chapitre~\ref{chap:papier3} compris, le
+meilleur résultat sur le banc d'essai où elle est testée (GL-YOLO11 sur
+DOTA v1.5) sans jamais payer la pénalité de débit des architectures qui
+modifient le squelette entier. Un seul module bien choisi au bon endroit
+du réseau peut donc apporter un bénéfice comparable, voire supérieur, à
+celui d'une modification beaucoup plus étendue -- sans toutefois
+garantir, comme le montre le résultat négatif de GL-YOLO11 sur
+VisDrone2019 et MVA2023/SOD4SB à $640\times640$
+(chapitre~\ref{chap:papier3}, section~\ref{sec:p3-dota}), que ce même
+module reste le bon choix sur tout banc d'essai.
+
+\section{Enseignement transversal~III : récursion contre champ réceptif}
+\label{sec:disc-recursion}
+
+Le chapitre~\ref{chap:papier3} apporte, à travers la comparaison directe
+de Y11CCP et de Y11GLCCP, l'élément le plus spécifique de cette thèse
+quant au \emph{mécanisme} par lequel un module d'agrégation de contexte
+aide, lorsqu'il aide : non pas la récursion en tant que telle, mais le
+champ réceptif que cette récursion finit par produire
+(section~\ref{sec:p3-y11glccp}). Ce constat éclaire rétrospectivement la
+conception de GL-CAB elle-même, introduite au
+chapitre~\ref{chap:papier2} : GL-CAB n'est pas non plus un mécanisme
+récursif -- sa branche locale (LFE) et sa branche globale (GFE) sont
+chacune calculées en un seul passage, sans réapplication répétée d'un même
+jeu de poids (chapitre~\ref{chap:papier2}, section~\ref{sec:p2-formalisation})
+-- et c'est pourtant GL-YOLO11, et non les architectures de la famille CCP
+dont le mécanisme central (PSWCA) est explicitement récursif, qui obtient
+le meilleur résultat sur DOTA v1.5. Les trois mécanismes à passage unique
+testés dans cette thèse -- GL-CAB (chapitre~\ref{chap:papier2}), GL\_PSWCA
+et, dans une moindre mesure puisqu'il n'élargit pas le champ réceptif,
+SPPFCSPC\_CBAM (chapitre~\ref{chap:papier3}) -- obtiennent ainsi,
+collectivement, un résultat au moins aussi bon que le mécanisme récursif
+auquel chacun est comparé (SPPF pour GL-CAB, PSWCA pour GL\_PSWCA), à un
+coût de calcul strictement inférieur ou égal.
+
+Ce constat ne doit cependant pas être généralisé au-delà de ce qu'il
+établit précisément. La section~\ref{sec:p3-y11glccp} a dérivé, par un
+calcul direct plutôt qu'une affirmation, le champ réceptif cumulé de
+chaque mécanisme : $19\times19$ pour PSWCA contre $7\times7$ pour
+GL\_PSWCA, à la résolution de la carte de caractéristiques P5
+($20\times20$ pixels à $640\times640$). Le résultat empirique -- un champ
+réceptif de $7\times7$ suffit à égaler, voire dépasser, l'étendue complète
+de PSWCA -- est spécifique à cette résolution de carte de caractéristiques
+et à ces trois bancs d'essai ; il ne permet pas de conclure qu'un champ
+réceptif de $7\times7$ suffirait à n'importe quelle résolution d'entrée ou
+pour n'importe quel détecteur. Il permet en revanche de formuler une
+hypothèse de conception précise et transférable : au goulot d'étranglement
+d'un détecteur dont la carte de caractéristiques la plus grossière est déjà
+de petite taille absolue, un module d'agrégation de contexte gagne
+probablement davantage à élargir son champ réceptif par un mécanisme à
+passage unique, moins coûteux, qu'à le faire par récursion -- une
+hypothèse que les perspectives de cette thèse
+(chapitre~\ref{chap:conclusion}) proposent de tester plus directement, par
+une ablation faisant varier le taux de dilatation d'un unique module à
+coût de calcul fixé.
+
+\section{Le rôle, longtemps implicite, de la résolution d'entrée}
+\label{sec:disc-resolution}
+
+Les trois contributions de cette thèse n'utilisent pas la même résolution
+d'entrée : $416\times416$ pour C1 (chapitre~\ref{chap:papier1}),
+$1\,280\times1\,280$ pour C2 (chapitre~\ref{chap:papier2}), et
+$640\times640$ pour C3 (chapitre~\ref{chap:papier3}). Cette hétérogénéité,
+déjà signalée comme limite au sein de chaque chapitre pris isolément, mérite
+d'être examinée une fois les trois contributions mises en regard, parce
+qu'elle fournit, par comparaison directe des résultats de GL-YOLO11 aux
+deux résolutions, un indice supplémentaire -- non prévu par la conception
+initiale de cette thèse, mais révélé par la complétion de l'évaluation sur
+DOTA v1.5 au chapitre~\ref{chap:papier3} -- sur l'ampleur avec laquelle la
+résolution d'entrée elle-même module le bénéfice d'une substitution
+architecturale, indépendamment de l'architecture en question.
+
+\begin{table}[htbp]
+\centering
+\caption{Gain de mAP@50:95 de GL-YOLO11 par rapport à YOLO11, aux deux
+résolutions utilisées dans cette thèse.}
+\label{tab:disc-resolution}
+\small
+\begin{tabular}{lcc}
+\toprule
+Banc d'essai & $1\,280\times1\,280$ (ch.~\ref{chap:papier2}) &
+$640\times640$ (ch.~\ref{chap:papier3}) \\
+\midrule
+VisDrone2019    & $+2,59$ points & $+0,2$ point \\
+MVA2023/SOD4SB  & $+0,31$ point  & $-0,3$ point \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le tableau~\ref{tab:disc-resolution} montre que le gain de GL-YOLO11 sur
+VisDrone2019, net et substantiel à $1\,280\times1\,280$ ($+2,59$ points de
+mAP@50:95), devient quasi négligeable à $640\times640$ ($+0,2$ point) ; sur
+MVA2023/SOD4SB, le gain déjà marginal à $1\,280\times1\,280$ ($+0,31$
+point) devient légèrement négatif à $640\times640$ ($-0,3$ point). Cette
+comparaison doit être lue avec la prudence que le
+chapitre~\ref{chap:papier3} (section~\ref{sec:p3-evaluation}) appelle déjà :
+les deux campagnes d'entraînement ne diffèrent pas que par la résolution
+(matériel d'évaluation, hébergement de la machine virtuelle, version
+logicielle), et un seul run par configuration ne permet pas d'exclure que
+cet écart reflète en partie la variance d'entraînement plutôt que la seule
+résolution. Il reste néanmoins cohérent avec le mécanisme déjà identifié
+section~\ref{sec:p2-motivation} : à $640\times640$, la carte de
+caractéristiques au goulot d'étranglement P5 ne fait que $20\times20$
+pixels (contre $40\times40$ à $1\,280\times1\,280$), de sorte qu'un petit
+objet y est représenté par une fraction de cellule plus réduite encore --
+une situation où le regroupement par maximum de SPPF et la séparation
+globale-locale de GL-CAB opèrent tous deux sur une représentation déjà
+proche de sa limite de résolution utile, ce qui pourrait réduire la marge
+sur laquelle GL-CAB peut encore apporter un bénéfice par rapport à SPPF.
+Ce constat, obtenu en creux plutôt que par une expérience conçue
+spécifiquement pour l'isoler, identifie la résolution d'entrée comme un
+facteur à part entière du compromis étudié par cette thèse, au même titre
+que l'architecture et le banc d'essai -- une variable qu'un travail futur
+ferait varier systématiquement, à architecture et banc d'essai fixés,
+plutôt que de la traiter comme un paramètre de protocole secondaire
+(chapitre~\ref{chap:conclusion}).
+
+\section{Retour au cas d'usage applicatif}
+\label{sec:disc-usage}
+
+Le chapitre~\ref{chap:intro} (section~\ref{sec:intro-verrou}) a motivé
+l'ensemble de cette thèse par un cas d'usage précis : détecter des
+oiseaux ravageurs suffisamment tôt, à bonne distance d'un champ en phase
+de maturation, pour qu'une dissuasion ciblée puisse intervenir à temps --
+une contrainte de temps réel sur du matériel accessible aux producteurs
+agricoles visés, et non sur une infrastructure de calcul coûteuse. Il est
+utile, à ce stade de la thèse, de confronter directement les résultats des
+trois contributions à cette contrainte d'origine, plutôt que de la
+laisser implicite jusqu'à la conclusion.
+
+MVA2023/SOD4SB, le banc d'essai mono-classe d'oiseaux captés par drone
+utilisé aux chapitres~\ref{chap:papier2} et~\ref{chap:papier3}, reste le
+point de convergence le plus direct avec ce cas d'usage parmi les bancs
+d'essai disponibles (chapitre~\ref{chap:intro},
+section~\ref{sec:intro-verrou}) : c'est le seul des trois bancs d'essai
+composé exclusivement d'oiseaux, et le plus extrême des trois en
+proportion de petits objets (89,1\,\%, figure~\ref{fig:art-object-sizes}).
+Or c'est précisément sur ce banc d'essai que les résultats de cette thèse
+sont les moins tranchés : GL-YOLO11 n'y apporte qu'un gain marginal, non
+significatif compte tenu d'un seul run d'entraînement
+(chapitre~\ref{chap:papier2}, section~\ref{sec:p2-mva}) ; Y11CCP y obtient
+le résultat le plus faible des six architectures comparées au
+chapitre~\ref{chap:papier3} ; seul Y11GLCCP y apporte un gain net sur les
+quatre métriques simultanément (section~\ref{sec:p3-mva}) -- mais au prix
+d'une pénalité de débit d'environ $3\times$
+(figure~\ref{fig:disc-ralentissement}), relevée sur un GPU de serveur
+(NVIDIA T4) et non sur le matériel contraint, typiquement embarqué, que
+viserait un déploiement réel en exploitation agricole. L'architecture qui
+aide le plus précisément sur le régime de données le plus proche du cas
+d'usage applicatif de cette thèse est donc aussi celle dont le coût de
+calcul s'éloigne le plus de la contrainte de ressources limitées qui
+motive ce même cas d'usage depuis le chapitre~\ref{chap:intro} -- une
+tension que cette thèse met en évidence sans la résoudre, et qui devrait
+directement informer le choix d'architecture d'un futur système déployé
+(chapitre~\ref{chap:conclusion}) : privilégier Y11GLCCP si le budget de
+calcul du dispositif de terrain le permet, ou accepter le compromis plus
+modeste mais quasi gratuit de GL-YOLO11 dans le cas contraire.
+
+Cette confrontation révèle également un écart que les trois contributions,
+prises isolément, laissent chacune dans l'angle mort : aucune d'entre
+elles n'a été évaluée sur un matériel réellement comparable à celui d'un
+dispositif de terrain déployé en exploitation agricole. Les trois
+contributions utilisent des GPU de qualité serveur ou de centre de
+données -- Tesla T4 sur Google Colab (chapitres~\ref{chap:papier1}
+et~\ref{chap:papier2}) ou sur une machine virtuelle Google Cloud Platform
+(chapitre~\ref{chap:papier3}) -- choisis pour leur accessibilité
+financière relative plutôt que pour leur représentativité d'un module
+embarqué à bas coût (carte à processeur graphique embarqué, boîtier de
+périphérie \emph{edge}). Le débit d'inférence rapporté dans cette thèse
+renseigne donc sur le coût de calcul \emph{relatif} de chaque architecture
+-- l'information directement exploitable pour choisir entre elles -- mais
+ne permet aucune extrapolation directe vers la latence qu'un déploiement
+réel, sur un matériel plus contraint encore, observerait effectivement.
+Combler cet écart -- valider au moins l'architecture la plus prometteuse
+de cette thèse sur un module matériel réellement représentatif d'un
+déploiement rural à ressources limitées -- est l'une des perspectives les
+plus directement actionnables identifiées par cette thèse
+(chapitre~\ref{chap:conclusion}).
+
+\section{Limites transversales de la thèse}
+\label{sec:disc-limites}
+
+Chacun des trois chapitres de contribution assume explicitement ses
+propres limites (sections~\ref{sec:p1-limites}, \ref{sec:p2-limites}
+et~\ref{sec:p3-limites}). Quatre d'entre elles se retrouvent, sous une
+forme ou une autre, dans les trois contributions, et méritent d'être
+signalées comme des limites de la thèse dans son ensemble plutôt que de
+chaque travail pris isolément.
+
+\textbf{Évaluation sur la scission de validation uniquement.} Les trois
+contributions rapportent leurs résultats sur la scission de validation de
+chaque jeu de données, jamais sur une scission de test tenue
+rigoureusement à l'écart du développement. Pour C1, test et validation
+proviennent du même partitionnement 80/10/10
+(section~\ref{sec:p1-protocole}) sans qu'un découplage strict entre les
+deux ait été vérifié à ce niveau de détail dans la publication d'origine ;
+pour C2 et C3, les trois bancs d'essai utilisés (DOTA v1.5, VisDrone2019,
+MVA2023/SOD4SB) ne publient pas d'annotations de test, de sorte qu'aucune
+alternative à la scission de validation n'était disponible
+(chapitre~\ref{chap:etat-art}, section~\ref{sec:art-bancs}). Cette
+contrainte, héritée de la nature même des bancs d'essai publics utilisés,
+n'est pas spécifique à cette thèse, mais elle implique que les écarts
+rapportés, en particulier les plus faibles, pourraient refléter en partie
+un choix d'hyperparamètres ou d'arrêt d'entraînement implicitement ajusté
+à cette même scission de validation plutôt qu'une différence de
+généralisation établie sur des données réellement inédites.
+
+\textbf{Absence de réplication multi-graines.} Aucune des trois
+contributions ne rapporte plus d'un run d'entraînement par configuration
+(modèle, jeu de données, résolution). Ce choix, dicté par la contrainte de
+calcul accessible qui structure cette thèse depuis le
+chapitre~\ref{chap:intro} -- multiplier chaque run par plusieurs graines
+aurait multiplié d'autant le temps de calcul déjà conséquent de C2 et C3
+(chapitres~\ref{chap:papier2} et~\ref{chap:papier3}) -- signifie que les
+écarts inférieurs à un point de pourcentage, explicitement signalés dans
+chaque chapitre de résultats, ne peuvent être distingués du bruit
+d'entraînement habituel. Les constats les plus marquants de cette thèse
+(le renversement de classement de C1, le gain net de GL-YOLO11 sur
+VisDrone2019, la supériorité de Y11GLCCP sur Y11CCP sur deux des trois
+bancs d'essai de C3) dépassent tous ce seuil et sont donc vraisemblablement
+robustes à cette limite ; les comparaisons plus fines (par exemple,
+l'ordre exact entre YOLO11 et YOLO12 sur DOTA v1.5) ne le sont pas.
+
+\textbf{Aucune ablation par composant.} Chacune des trois contributions
+teste une substitution ou une combinaison de modules dans son ensemble,
+sans isoler la contribution individuelle de chaque composant qu'elle
+modifie. C2 ne peut pas attribuer son gain à une branche spécifique de
+GL-CAB plutôt qu'à une autre (section~\ref{sec:p2-discussion}) ; C3 ne
+peut pas attribuer le gain de Y11CCP et de Y11GLCCP à C3k2\_MSD, à IAFM ou
+à PSWCA/GL\_PSWCA individuellement (section~\ref{sec:p3-discussion}).
+Cette limite est directement liée au choix méthodologique, assumé dès
+l'introduction de chaque contribution, de tester une substitution complète
+et contrôlée plutôt qu'une décomposition en facteurs : un tel choix
+répond à la question ``cette substitution aide-t-elle, dans son
+ensemble ?'' avec une grande rigueur interne, mais ne répond pas à la
+question, différente, ``quel composant précis de cette substitution porte
+le gain observé ?''.
+
+\textbf{Aucun test de généralisation inter-domaines.} Les trois
+contributions entraînent et évaluent chaque modèle sur le même domaine --
+aucune ne teste si un modèle entraîné sur VisDrone2019, par exemple,
+conserve un avantage une fois évalué sur MVA2023/SOD4SB sans réentraînement
+ni réglage fin. Cette question, distincte de celle déjà posée par la
+comparaison multi-bancs d'essai de C2 et C3 (qui entraîne et évalue
+toujours sur le même domaine, bancs d'essai différents), porterait
+directement sur la capacité de transfert d'un modèle entraîné dans un
+domaine vers un domaine qu'il n'a jamais vu à l'entraînement -- une
+question plus proche encore du déploiement réel envisagé par cette thèse,
+où un système entraîné sur des bancs d'essai publics devrait
+nécessairement généraliser à des conditions d'acquisition propres au
+terrain visé.
+
+\section{Synthèse et transition}
+\label{sec:disc-synthese-transition}
+
+Ce chapitre a montré que les trois contributions de cette thèse, bien que
+menées à des moments différents et sur des protocoles qui ont eux-mêmes
+évolué (résolution d'entrée, matériel d'évaluation, nombre d'architectures
+comparées), convergent vers un même enseignement central : la dépendance
+au banc d'essai n'est pas un artefact d'une expérience particulière, mais
+un résultat qui se reproduit chaque fois que le protocole varie un facteur
+contrôlé, et qu'aucune des architectures comparées dans cette thèse --
+qu'elle modifie un seul module ou le squelette entier -- ne parvient à
+surmonter uniformément. Deux enseignements plus spécifiques affinent ce
+constat central : une modification ciblée, à un seul endroit du réseau,
+peut égaler voire dépasser une refonte beaucoup plus large, à un coût de
+calcul bien moindre (section~\ref{sec:disc-philosophie}) ; et lorsqu'un
+mécanisme d'agrégation de contexte aide, c'est le champ réceptif qu'il
+produit, plus que la récursion par laquelle il l'atteint, qui semble porter
+le bénéfice (section~\ref{sec:disc-recursion}). Confrontés au cas d'usage
+applicatif ayant motivé cette thèse, ces constats dessinent une
+recommandation nuancée plutôt qu'un choix unique
+(section~\ref{sec:disc-usage}), et les limites transversales identifiées
+en section~\ref{sec:disc-limites} délimitent précisément ce que cette
+thèse établit et ce qu'elle laisse ouvert. Le chapitre~\ref{chap:conclusion}
+reprend ces éléments pour dresser le bilan final des contributions de
+cette thèse et proposer un programme de travaux futurs, organisé du plus
+directement accessible au plus structurant pour le retour au cas d'usage
+applicatif qui l'a motivée depuis son premier chapitre.

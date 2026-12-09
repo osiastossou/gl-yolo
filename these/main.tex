@@ -64,7 +64,200 @@ présentée par
 \end{center}
 \end{titlepage}
 
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+\todo{Remerciements personnalisés -- directeur(s) de thèse, membres du
+jury, institution(s) de financement, collègues et famille -- à rédiger
+par l'auteur avant soutenance.}
+
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+
+La détection de petits objets en imagerie aérienne et UAV reste, de
+l'aveu même des synthèses récentes du domaine, l'un des sous-problèmes
+les moins résolus de la détection d'objets en général. Cette thèse
+aborde ce verrou à partir d'un cas d'usage concret -- la lutte contre les
+oiseaux ravageurs dans les champs de riz du Sénégal, où une dissuasion
+efficace suppose une détection fiable et suffisamment précoce pour
+laisser le temps d'une réponse ciblée -- avant de le reformuler comme un
+problème plus général et transférable : rendre un détecteur de la
+famille YOLO robuste à des cibles qui n'occupent, à longue distance,
+qu'une poignée de pixels, sans sacrifier le temps réel nécessaire à un
+déploiement sur du matériel accessible.
+
+Trois contributions structurent ce travail. La première (C1) compare un
+détecteur générique (YOLOv8), un détecteur générique à deux étages
+(Faster R-CNN) et un détecteur spécialisé pour les objets minuscules
+(C3Det) sur des images d'oiseaux à haute et basse résolution, et met en
+évidence un renversement quasi complet du classement entre les deux
+régimes. La deuxième (C2) propose GL-YOLO11, qui substitue le
+\emph{Global-Local Combined Attention Block} (GL-CAB) au bloc SPPF de
+YOLO11 au goulot d'étranglement du squelette, et obtient un gain net sur
+VisDrone2019, marginal sur MVA2023/SOD4SB, et nul sous un protocole
+préliminaire sur DOTA v1.5. La troisième (C3) complète cette évaluation
+sous un budget d'entraînement égal pour six architectures sur trois bancs
+d'essai, réimplémente CCP-YOLO (Y11CCP) et propose deux nouvelles
+architectures, Y11SCC et Y11GLCCP -- cette dernière reformulant en un
+seul passage à dilatation fixe la récursion tri-passage du module PSWCA
+de CCP-YOLO, et égalant ou dépassant celui-ci sur les trois bancs d'essai
+à environ un tiers de son coût de calcul.
+
+Prises ensemble, ces trois contributions convergent vers un même
+enseignement : aucune architecture testée dans cette thèse ne s'impose
+uniformément, indépendamment du régime de densité et d'échelle des
+objets visés ; le bénéfice d'une agrégation de contexte, lorsqu'il
+existe, provient davantage du champ réceptif qu'elle produit que de la
+récursion par laquelle elle l'atteint ; et une modification architecturale
+ciblée, confinée à un seul module, peut égaler voire dépasser une refonte
+beaucoup plus large du squelette, à un coût de calcul bien moindre. Cette
+thèse conclut en reliant ces enseignements au cas d'usage applicatif qui
+l'a motivée, et propose un programme de travaux futurs allant de
+l'ablation par composant à la validation de terrain.
+
+\medskip\noindent\textbf{Mots-clés :} détection de petits objets ;
+imagerie aérienne et UAV ; famille YOLO ; agrégation de contexte ;
+attention ; convolutions dilatées ; oiseaux ravageurs ; DOTA ;
+VisDrone ; MVA2023/SOD4SB.
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Small-object detection in aerial and UAV imagery remains, by recent
+surveys' own assessment, one of the least solved sub-problems of object
+detection in general. This thesis approaches this bottleneck from a
+concrete use case -- deterring pest birds in rice fields in Senegal,
+where effective deterrence requires detection reliable and early enough
+to leave time for a targeted response -- before reformulating it as a
+more general, transferable problem: making a YOLO-family detector robust
+to targets that, at a distance, occupy only a handful of pixels, without
+sacrificing the real-time behavior required for deployment on accessible
+hardware.
+
+Three contributions structure this work. The first (C1) compares a
+generic one-stage detector (YOLOv8), a generic two-stage detector
+(Faster R-CNN), and a detector specialized for tiny objects (C3Det) on
+bird images at high and low resolution, and finds an almost complete
+reversal of ranking between the two regimes. The second (C2) proposes
+GL-YOLO11, which substitutes the Global-Local Combined Attention Block
+(GL-CAB) for YOLO11's SPPF block at the backbone bottleneck, obtaining a
+clear gain on VisDrone2019, a marginal gain on MVA2023/SOD4SB, and no
+gain under a preliminary protocol on DOTA v1.5. The third (C3) completes
+this evaluation under an equal training budget for six architectures on
+three benchmarks, reimplements CCP-YOLO (Y11CCP), and proposes two new
+architectures, Y11SCC and Y11GLCCP -- the latter reformulating CCP-YOLO's
+three-pass recursive PSWCA module as a single dilated pass, matching or
+exceeding it on all three benchmarks at roughly a third of its
+computational cost.
+
+Taken together, these three contributions converge on a single lesson:
+no architecture tested in this thesis holds up uniformly across object
+density and scale regimes; the benefit of context aggregation, where it
+exists, stems more from the receptive field it produces than from the
+recursion by which it is reached; and a targeted architectural change,
+confined to a single module, can match or exceed a much broader redesign
+of the backbone, at a far lower computational cost. This thesis closes by
+relating these lessons back to the applicative use case that motivated
+it, and proposes a research agenda ranging from component-wise ablation
+to field validation.
+
+\medskip\noindent\textbf{Keywords:} small object detection; aerial and
+UAV imagery; YOLO family; context aggregation; attention; dilated
+convolutions; pest birds; DOTA; VisDrone; MVA2023/SOD4SB.
+
+\chapter*{Liste des publications}
+\addcontentsline{toc}{chapter}{Liste des publications}
+
+Cette thèse est une thèse sur travaux, fondée sur les trois publications
+suivantes, présentées respectivement aux
+chapitres~\ref{chap:papier1}, \ref{chap:papier2} et~\ref{chap:papier3}.
+
+\begin{description}[leftmargin=0pt,style=nextline]
+\item[C1.] O.~N.~N.~F. Tossou, Y.~M.~S. Atopia, M.~L. Ba, I. Diop et
+A. Veiga, « On the Power of Deep Learning for Pest Bird Detection in
+Agriculture », dans \emph{Innovations and Interdisciplinary Solutions for
+Underserved Areas (InterSol 2025)}, LNICST vol.~671, Springer, 2026,
+p.~1--13. DOI:~10.1007/978-3-032-15154-4\_8.
+
+\item[C2.] O.~N.~N.~F. Tossou et al., « GL-YOLO11: A First Step Towards
+Accurate and Efficient Small-Object Detection in Aerial Imagery »,
+présenté à \emph{CV4DC 2026, ACCV Workshop}, Osaka, Japon, 14~déc.~2026
+(accepté).
+
+\item[C3.] O.~N.~N.~F. Tossou, « One Dilation Is (Almost) Enough:
+Rethinking Recursive Context Aggregation for Small-Object Detection in
+Aerial and UAV Imagery », manuscrit en préparation, 2026.
+\end{description}
+
+\chapter*{Liste des abréviations}
+\addcontentsline{toc}{chapter}{Liste des abréviations}
+
+\begin{description}[leftmargin=2.2cm, style=standard, labelwidth=2cm]
+\item[ARU] Autonomous Recording Unit (enregistrement sonore autonome)
+\item[BN] Batch Normalization (normalisation par lot)
+\item[CBAM] Convolutional Block Attention Module
+\item[CCP-YOLO] Nom de l'architecture de Xiao et al. combinant
+C3k2\_MSD, IAFM et PSWCA
+\item[C2PSA] Bloc d'attention par auto-attention partielle de YOLO11
+(\emph{Cross-Stage Partial with Spatial Attention})
+\item[C3k2] Bloc de base du squelette de YOLO11 (CSP, noyau $3\times3$,
+2 convolutions)
+\item[C3k2\_MSD] C3k2 dont les blocs internes sont remplacés par des
+blocs Multi-Scale Dilated
+\item[COCO] Common Objects in Context (jeu de données et convention de
+taille d'objet)
+\item[CSP] Cross-Stage Partial (scission partielle par étage)
+\item[DETR] DEtection TRansformer
+\item[DFL] Distribution Focal Loss
+\item[DOTA] Dataset for Object deTection in Aerial images
+\item[DRB] Dilated Reparameterization Block
+\item[ECA] Efficient Channel Attention
+\item[FPN] Feature Pyramid Network
+\item[FPS] Frames Per Second (images par seconde, débit d'inférence)
+\item[GCP] Google Cloud Platform
+\item[GFE] Global Feature Extraction (branche de GL-CAB)
+\item[GFLOPs] Giga Floating-Point Operations (coût de calcul)
+\item[GL-CAB] Global-Local Combined Attention Block
+\item[GL\_PSWCA] Reformulation à passage unique de PSWCA, proposée dans
+cette thèse (contribution Y11GLCCP)
+\item[GPU] Graphics Processing Unit
+\item[IAFM] Interactive Attention Fusion Module
+\item[IoU] Intersection over Union (intersection sur union)
+\item[LDFE] Local Detail Feature Extraction (branche de GL-CAB)
+\item[LFE] Local Feature Extraction (branche de GL-CAB)
+\item[mAP] mean Average Precision (précision moyenne)
+\item[MSD] Multi-Scale Dilated (bloc de C3k2\_MSD)
+\item[MVA/SOD4SB] Small Object Detection for Spotting Birds, banc
+d'essai du défi MVA2023
+\item[NMS] Non-Maximum Suppression (suppression non maximale)
+\item[OBB] Oriented Bounding Box (boîte englobante orientée)
+\item[PANet] Path Aggregation Network
+\item[P2--P5] Niveaux de la pyramide de caractéristiques de YOLO11
+(stride 4 à 32)
+\item[PSWCA] Progressive Shared-Weight Convolutional Attention, module
+de CCP-YOLO
+\item[R-CNN] Region-based Convolutional Neural Network
+\item[ReLU] Rectified Linear Unit
+\item[RPN] Region Proposal Network
+\item[SA-Net] Shuffle Attention Network
+\item[SAHI] Slicing Aided Hyper Inference
+\item[SE] Squeeze-and-Excitation
+\item[SGD] Stochastic Gradient Descent (descente de gradient
+stochastique)
+\item[SPP/SPPF] Spatial Pyramid Pooling / Spatial Pyramid Pooling -- Fast
+\item[SPPCSPC] Variante de SPP à scission partielle par étage, introduite
+par YOLOv7
+\item[SPPFCSPC\_CBAM] Module proposé dans cette thèse pour Y11SCC,
+combinant SPPCSPC et CBAM
+\item[UAV] Unmanned Aerial Vehicle (véhicule aérien sans pilote, drone)
+\item[ViT] Vision Transformer
+\item[Y11CCP, Y11SCC, Y11GLCCP] Architectures comparées ou proposées au
+chapitre~\ref{chap:papier3}
+\item[YOLO] You Only Look Once
+\end{description}
+
 \tableofcontents
+\listoffigures
+\listoftables
 
 \chapter{Introduction générale}
 \label{chap:intro}
@@ -88,11 +281,11 @@ présentée par
 
 \chapter{Discussion générale}
 \label{chap:discussion}
-\todo{Chapitre à rédiger -- synthèse transversale des trois papiers.}
+\input{chapters/06_discussion}
 
 \chapter{Conclusion générale et perspectives}
 \label{chap:conclusion}
-\todo{Chapitre à rédiger -- bilan des contributions et retour au cas d'usage applicatif.}
+\input{chapters/07_conclusion}
 
 \printbibliography
 
