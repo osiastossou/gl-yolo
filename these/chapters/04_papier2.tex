@@ -288,6 +288,56 @@ représentation transmise en sortie du module -- l'inverse de SPPF, dont le
 regroupement par maximum local affecte directement la représentation
 transmise au module suivant.
 
+La figure~\ref{fig:p2-glcab-flow} donne une lecture directement visuelle
+des équations~\ref{eq:p2-lfe} à~\ref{eq:p2-output}, en faisant apparaître
+explicitement la forme du tenseur à chaque étape : les trois branches
+partagent la même entrée $P$, mais seule LDFE réduit sa résolution
+spatiale (à $1\times1$, avant redéploiement), tandis que LFE et GFE la
+préservent intégralement tout au long de leur traitement respectif --
+c'est cette préservation systématique, par deux des trois branches sur
+trois, qui distingue le plus nettement GL-CAB de SPPF
+(figure~\ref{fig:sppf-lit}), où le regroupement par maximum affecte la
+représentation transmise en sortie à chacune de ses trois étapes
+successives.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, minimum width=4.3cm, minimum height=1.1cm, font=\scriptsize, align=center},
+  op/.style={draw, circle, minimum size=0.6cm, font=\small, inner sep=0pt},
+  >={Stealth[length=2mm]}
+  ]
+  \node[font=\small] (in) at (-0.9,0) {$P \in \mathbb{R}^{C\times H\times W}$};
+  \node[box] (lfe) at (3.4,2.1) {LFE\\Conv$_{1\times1}$--$H_s$--Conv$_{1\times1}$\\$\to F_Z \in \mathbb{R}^{C\times H\times W}$};
+  \node[box] (gfe) at (3.4,0) {GFE\\Conv$_{1\times1}$--ReLU--Conv$_{1\times1}$\\$\to F_G \in \mathbb{R}^{C\times H\times W}$};
+  \node[box] (ldfe) at (3.4,-2.1) {LDFE\\GAP--Conv$_{1\times1}$--$H_s$--Conv$_{1\times1}$\\$\to F_L \in \mathbb{R}^{C\times1\times1}$};
+  \draw[->] (in) -- (lfe.west);
+  \draw[->] (in) -- (gfe.west);
+  \draw[->] (in) -- (ldfe.west);
+
+  \node[op] (cat) at (6.7,1.05) {$\|$};
+  \draw[->] (lfe.east) -- (cat.north west);
+  \draw[->] (ldfe.east) -| (cat.south west);
+  \node[box, minimum width=2.4cm] (gate) at (9.3,1.05) {$\phi(\cdot)$, $\sigma$\\porte $A$};
+  \draw[->] (cat) -- (gate);
+
+  \node[op] (had) at (9.3,-2.1) {$\odot$};
+  \draw[->] (gate.south) -- (had.north);
+  \draw[->] (gfe.east) -| ++(3.1,0) |- (had.east);
+  \node[box, minimum width=3.0cm] (out) at (6.0,-3.3) {$W(P) = A \odot F_G$\\sortie, $\in \mathbb{R}^{C\times H\times W}$};
+  \draw[->] (had) -- (out);
+\end{tikzpicture}
+\caption{Flux tensoriel complet de GL-CAB, des trois branches (LFE, GFE,
+LDFE) à la sortie $W(P)$, reprenant explicitement les
+équations~\ref{eq:p2-lfe}--\ref{eq:p2-output}. Seule LDFE réduit la
+résolution spatiale (à un descripteur $C\times1\times1$, redéployé avant
+concaténation) ; LFE et GFE préservent toutes deux la résolution
+$H\times W$ de l'entrée, et c'est la sortie de GFE -- non regroupée
+spatialement -- qui est transmise en sortie, modulée par la porte $A$
+calculée à partir de LFE et LDFE.}
+\label{fig:p2-glcab-flow}
+\end{figure}
+
 \subsection{Mise en œuvre et intégration}
 \label{sec:p2-implementation}
 
@@ -642,6 +692,47 @@ nettement plus rapide que YOLO12, ce qui en fait un candidat raisonnable
 pour un déploiement UAV ou embarqué lorsque les scènes visées ressemblent à
 VisDrone2019 -- c'est-à-dire denses et multi-classes -- plutôt qu'au régime
 mono-classe et extrêmement minuscule de MVA2023/SOD4SB.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=2 by 1, horizontal sep=1.8cm},
+  width=6.3cm, height=5.3cm,
+  xtick=data,
+  tick label style={font=\scriptsize},
+  nodes near coords, every node near coord/.append style={font=\tiny},
+  ]
+\nextgroupplot[ybar, bar width=16pt, ylabel={Paramètres (M)}, ymin=0, ymax=3.6,
+  symbolic x coords={YOLO11, YOLO12, GL-YOLO11}, title={Paramètres},
+  title style={font=\small}]
+\addplot coordinates {(YOLO11,2.58) (YOLO12,2.56) (GL-YOLO11,2.95)};
+\nextgroupplot[ybar, bar width=6pt, ylabel={FPS}, ymin=0, ymax=145,
+  symbolic x coords={VisDrone2019, MVA2023/SOD4SB}, title={Débit d'inférence (FPS)},
+  title style={font=\small},
+  legend style={at={(0.5,1.42)}, anchor=north, legend columns=3,
+    draw=none, font=\small}]
+\addplot coordinates {(VisDrone2019,78.1) (MVA2023/SOD4SB,128.0)};
+\addplot coordinates {(VisDrone2019,57.5) (MVA2023/SOD4SB,74.1)};
+\addplot coordinates {(VisDrone2019,80.6) (MVA2023/SOD4SB,113.6)};
+\legend{YOLO11, YOLO12, GL-YOLO11}
+\end{groupplot}
+\end{tikzpicture}
+\caption{Paramètres (gauche, identiques sur les deux bancs d'essai) et
+débit d'inférence (droite, par banc d'essai) des trois modèles comparés
+dans ce chapitre (mêmes valeurs que les
+tableaux~\ref{tab:p2-visdrone-eff} et~\ref{tab:p2-mva-eff}). GL-YOLO11
+porte le surcoût de paramètres le plus élevé des trois (14\,\% de plus que
+YOLO11) mais pas la pénalité de débit la plus sévère : c'est YOLO12, dont
+le surcoût de paramètres est pourtant nul par rapport à YOLO11, qui perd le
+plus de débit sur les deux bancs d'essai -- un contraste qui anticipe
+directement l'enseignement transversal développé au
+chapitre~\ref{chap:discussion} (section~\ref{sec:disc-philosophie}) : le
+coût de calcul d'une modification architecturale tient moins à son
+nombre de paramètres additionnels qu'à l'étendue de la partie du réseau
+qu'elle redessine.}
+\label{fig:p2-efficacite}
+\end{figure}
 
 Ce contraste d'efficacité éclaire aussi, en creux, deux philosophies de
 conception distinctes au sein de la même famille YOLO. YOLO12 redessine
