@@ -120,6 +120,52 @@ les petits objets, dont la régression de boîte est, toutes choses égales
 par ailleurs, plus sensible à une erreur de quelques pixels qu'une boîte
 de grande taille.
 
+\subsection{Métriques d'évaluation de la détection d'objets}
+\label{sec:art-metriques}
+
+Les trois contributions de cette thèse (chapitres~\ref{chap:papier1}
+à~\ref{chap:papier3}) rapportent systématiquement les mêmes métriques ;
+on les définit ici une fois pour toutes plutôt que de les répéter à
+chaque chapitre. Une détection est jugée correcte si son chevauchement
+avec une boîte de vérité terrain, mesuré par l'intersection sur union
+(\emph{Intersection over Union}, IoU)
+\begin{equation}
+\mathrm{IoU}(B_p, B_g) = \frac{\mathrm{aire}(B_p \cap B_g)}{\mathrm{aire}(B_p \cup B_g)},
+\end{equation}
+où $B_p$ est la boîte prédite et $B_g$ la boîte de vérité terrain,
+dépasse un seuil fixé (typiquement 0,5). À partir de ce critère, chaque
+prédiction est classée vrai positif (VP), faux positif (FP) ou faux
+négatif (FN, une vérité terrain non détectée), ce qui donne la
+\textbf{précision} (la proportion des détections produites qui sont
+correctes) et le \textbf{rappel} (la proportion des objets réels
+effectivement détectés) :
+\begin{equation}
+\text{Précision} = \frac{\mathrm{VP}}{\mathrm{VP}+\mathrm{FP}},
+\qquad
+\text{Rappel} = \frac{\mathrm{VP}}{\mathrm{VP}+\mathrm{FN}}.
+\end{equation}
+Le \textbf{score F1}, moyenne harmonique des deux, résume ce compromis en
+une seule valeur :
+\begin{equation}
+F1 = \frac{2 \cdot \text{Précision} \cdot \text{Rappel}}{\text{Précision}+\text{Rappel}}.
+\end{equation}
+Precision et rappel dépendent chacun d'un seuil de confiance choisi sur
+les scores du détecteur ; la précision moyenne (\emph{Average
+Precision}, AP) s'en affranchit en intégrant la précision le long de la
+courbe précision-rappel obtenue en faisant varier ce seuil, pour une
+classe et un seuil d'IoU donnés. Le \textbf{mAP} (\emph{mean Average
+Precision}) moyenne l'AP sur l'ensemble des classes. Deux variantes sont
+rapportées tout au long de cette thèse : le \textbf{mAP@50}, calculé à un
+seuil d'IoU fixé à 0,5 (un critère de chevauchement lâche, qui tolère des
+boîtes imprécisément localisées), et le \textbf{mAP@50:95}, moyenne du
+mAP sur dix seuils d'IoU régulièrement espacés de 0,5 à 0,95, un critère
+nettement plus strict qui pénalise toute imprécision de localisation --
+une distinction particulièrement pertinente pour les petits objets, dont
+une erreur de localisation de quelques pixels seulement suffit à faire
+chuter l'IoU avec la vérité terrain sous un seuil strict, alors que le
+même écart en pixels serait négligeable pour un objet de grande
+taille~\cite{lin2014coco}.
+
 \subsection{Apprentissage par transfert et poids pré-entraînés}
 \label{sec:art-transfer}
 
@@ -633,52 +679,6 @@ images d'oiseaux à basse résolution face à des détecteurs génériques
 (YOLOv8, Faster R-CNN) est précisément l'observation empirique qui a
 réorienté cette thèse vers la détection de petits objets en tant que
 problème central.
-
-\subsection{Métriques d'évaluation de la détection d'objets}
-\label{sec:art-metriques}
-
-Les trois contributions de cette thèse (chapitres~\ref{chap:papier1}
-à~\ref{chap:papier3}) rapportent systématiquement les mêmes métriques ;
-on les définit ici une fois pour toutes plutôt que de les répéter à
-chaque chapitre. Une détection est jugée correcte si son chevauchement
-avec une boîte de vérité terrain, mesuré par l'intersection sur union
-(\emph{Intersection over Union}, IoU)
-\begin{equation}
-\mathrm{IoU}(B_p, B_g) = \frac{\mathrm{aire}(B_p \cap B_g)}{\mathrm{aire}(B_p \cup B_g)},
-\end{equation}
-où $B_p$ est la boîte prédite et $B_g$ la boîte de vérité terrain,
-dépasse un seuil fixé (typiquement 0,5). À partir de ce critère, chaque
-prédiction est classée vrai positif (VP), faux positif (FP) ou faux
-négatif (FN, une vérité terrain non détectée), ce qui donne la
-\textbf{précision} (la proportion des détections produites qui sont
-correctes) et le \textbf{rappel} (la proportion des objets réels
-effectivement détectés) :
-\begin{equation}
-\text{Précision} = \frac{\mathrm{VP}}{\mathrm{VP}+\mathrm{FP}},
-\qquad
-\text{Rappel} = \frac{\mathrm{VP}}{\mathrm{VP}+\mathrm{FN}}.
-\end{equation}
-Le \textbf{score F1}, moyenne harmonique des deux, résume ce compromis en
-une seule valeur :
-\begin{equation}
-F1 = \frac{2 \cdot \text{Précision} \cdot \text{Rappel}}{\text{Précision}+\text{Rappel}}.
-\end{equation}
-Precision et rappel dépendent chacun d'un seuil de confiance choisi sur
-les scores du détecteur ; la précision moyenne (\emph{Average
-Precision}, AP) s'en affranchit en intégrant la précision le long de la
-courbe précision-rappel obtenue en faisant varier ce seuil, pour une
-classe et un seuil d'IoU donnés. Le \textbf{mAP} (\emph{mean Average
-Precision}) moyenne l'AP sur l'ensemble des classes. Deux variantes sont
-rapportées tout au long de cette thèse : le \textbf{mAP@50}, calculé à un
-seuil d'IoU fixé à 0,5 (un critère de chevauchement lâche, qui tolère des
-boîtes imprécisément localisées), et le \textbf{mAP@50:95}, moyenne du
-mAP sur dix seuils d'IoU régulièrement espacés de 0,5 à 0,95, un critère
-nettement plus strict qui pénalise toute imprécision de localisation --
-une distinction particulièrement pertinente pour les petits objets, dont
-une erreur de localisation de quelques pixels seulement suffit à faire
-chuter l'IoU avec la vérité terrain sous un seuil strict, alors que le
-même écart en pixels serait négligeable pour un objet de grande
-taille~\cite{lin2014coco}.
 
 \section{Détection de petits objets : agrégation de contexte et mécanismes d'attention}
 \label{sec:art-petits-objets}
