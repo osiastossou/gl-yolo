@@ -1,0 +1,63 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  block/.style={draw, rounded corners, minimum height=0.9cm, minimum width=1.9cm, align=center, fill=blue!6},
+  pool/.style={draw, rounded corners, minimum height=0.9cm, minimum width=2.2cm, align=center},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  skip/.style={-{Stealth[length=2mm]}, thick, gray},
+  note/.style={font=\scriptsize\itshape, align=left, text width=6.6cm},
+]
+
+% ============ SPPF (top row) ============
+\node[font=\bfseries\normalsize] (titlea) {SPPF (existant)};
+\node[block, below=0.7cm of titlea, anchor=north west, xshift=-5.6cm] (cv1a) {cv1 \\ \scriptsize $1{\times}1$ conv};
+\node[pool, right=0.5cm of cv1a, fill=red!10] (p1a) {MaxPool \\ \scriptsize $k{=}5,\,s{=}1$};
+\node[pool, right=0.5cm of p1a, fill=red!10] (p2a) {MaxPool \\ \scriptsize $k{=}5,\,s{=}1$};
+\node[pool, right=0.5cm of p2a, fill=red!10] (p3a) {MaxPool \\ \scriptsize $k{=}5,\,s{=}1$};
+\node[block, right=1.0cm of p3a] (concata) {concat};
+\node[block, right=0.5cm of concata] (cv2a) {cv2 \\ \scriptsize $1{\times}1$ conv};
+
+\draw[arr] (cv1a) -- (p1a);
+\draw[arr] (p1a) -- (p2a);
+\draw[arr] (p2a) -- (p3a);
+\draw[arr] (p3a) -- (concata);
+\draw[arr] (concata) -- (cv2a);
+\draw[skip] (cv1a.north) |- ++(0,0.55) -| (concata.north)
+  node[midway, above, font=\scriptsize] {$x_0,\,p_1,\,p_2$ aussi transmis à concat};
+
+\node[note, below=0.45cm of p1a.south, anchor=north west, xshift=-0.3cm] (notea)
+  {$\dfrac{\partial \max(x)}{\partial x_i}=\mathbb{1}[i=\mathrm{argmax}]$ : gradient nul pour 94\,\% des positions (demo2\_pooling\_bottleneck.py)};
+
+% ============ SoftSPPF (bottom row), well below the SPPF note ============
+\node[block, below=5.4cm of cv1a.north west, anchor=north west] (cv1b) {cv1 \\ \scriptsize $1{\times}1$ conv};
+\node[pool, right=0.5cm of cv1b, fill=green!12] (p1b) {LogSumExp \\ \scriptsize $k{=}5,\,\tau$};
+\node[pool, right=0.5cm of p1b, fill=green!12] (p2b) {LogSumExp \\ \scriptsize $k{=}5,\,\tau$};
+\node[pool, right=0.5cm of p2b, fill=green!12] (p3b) {LogSumExp \\ \scriptsize $k{=}5,\,\tau$};
+\node[block, right=1.0cm of p3b] (concatb) {concat};
+\node[block, right=0.5cm of concatb] (cv2b) {cv2 \\ \scriptsize $1{\times}1$ conv};
+
+\draw[arr] (cv1b) -- (p1b);
+\draw[arr] (p1b) -- (p2b);
+\draw[arr] (p2b) -- (p3b);
+\draw[arr] (p3b) -- (concatb);
+\draw[arr] (concatb) -- (cv2b);
+\draw[skip] (cv1b.south) |- ++(0,-0.55) -| (concatb.south)
+  node[midway, below, font=\scriptsize] {$x_0,\,p_1,\,p_2$ aussi transmis à concat};
+
+\node[note, above=0.45cm of p1b.north, anchor=south west, xshift=-0.3cm] (noteb)
+  {$\mathrm{LSE}_\tau(x)=\tau\log\big(\mathrm{mean}\,e^{(x-m)/\tau}\big)+m$ : gradient $=\mathrm{softmax}_\tau(x)_i>0$ partout};
+
+\node[font=\bfseries\normalsize, below=1.1cm of concatb.south, anchor=north, xshift=-3.3cm] (titleb) {SoftSPPF (proposé)};
+
+% ============ tau -> 0 limit arrow, far right, out of the way ============
+\draw[arr, dashed, bend left=35]
+  (cv2b.east) to node[right, font=\scriptsize, align=left, text width=2.1cm]
+  {$\tau \to 0^+$ : généralisation stricte, redonne SPPF exactement}
+  (cv2a.east);
+
+\end{tikzpicture}
+\end{document}
