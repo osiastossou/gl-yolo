@@ -71,6 +71,21 @@ def main(
     if resume:
         print("Reprise de l'entraînement à partir du dernier checkpoint.")
         model = YOLO(f"{outname}/weights/last.pt")
+        # Ultralytics only honors `resume=True` if the checkpoint still carries its optimizer
+        # state + epoch index (`model.ckpt`); a run that already reached its full epoch target
+        # has that stripped (its own post-training cleanup), so trying to extend it with a
+        # bigger -epochs silently falls back to a *fresh* run on top of the learned weights --
+        # new warmup, new cos_lr cycle, no continuity with the epochs already done. Surface that
+        # here instead of letting it happen quietly, since it looks identical to a real resume
+        # in the console log otherwise.
+        ckpt = getattr(model, "ckpt", None) or {}
+        if ckpt.get("epoch", -1) < 0 or ckpt.get("optimizer") is None:
+            print(
+                "ATTENTION: ce checkpoint n'a plus d'état d'optimiseur (training déjà allé au bout de ses "
+                "epochs). La reprise va redémarrer un planning LR neuf (nouveau warmup) par-dessus les poids "
+                "déjà appris, PAS continuer le cosinus depuis l'ancien epoch -- epochs/temps ne seront pas "
+                "comparables en continu avec un run qui n'a jamais été coupé."
+            )
     else:
         print(f"Chargement de l'architecture depuis {modelpath}")
         model = YOLO(modelpath)

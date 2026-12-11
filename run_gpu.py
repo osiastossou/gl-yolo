@@ -29,6 +29,7 @@ Example:
     python run_gpu.py -epochs 200 -imgsz 1280 --no-zip           # skip the final zip
     python run_gpu.py -epochs 200 -imgsz 1280 --datasets MVA     # only one dataset's 8 architectures
     python run_gpu.py -epochs 200 -imgsz 1280 --models Y11,Y12,Y11T  # only these architectures, every selected dataset
+    python run_gpu.py -epochs 200 -imgsz 1280 --scratch --runs-dir runs-scratch  # no pretrained weights (from scratch)
 """
 
 import argparse
@@ -113,7 +114,10 @@ def yolo_version(name: str) -> int:
     return 12 if name.startswith("Y12") else 11
 
 
-def build_command(model_yaml, data_yaml, outname, epochs, imgsz, version, nice=None, gpu_mem_frac=None, resume=False, batch=16):
+def build_command(
+    model_yaml, data_yaml, outname, epochs, imgsz, version, nice=None, gpu_mem_frac=None, resume=False, batch=16,
+    pretrained=True,
+):
     """Build the `python train.py ...` argv for one run, optionally niced, VRAM-capped and resumed."""
     cmd = []
     if nice is not None:
@@ -134,6 +138,8 @@ def build_command(model_yaml, data_yaml, outname, epochs, imgsz, version, nice=N
         cmd += ["-gpu-mem-frac", str(gpu_mem_frac)]
     if resume:
         cmd += ["-resume", "True"]
+    if not pretrained:
+        cmd += ["-p", "False"]  # train from scratch: random init, no yolo11n.pt/yolo12n.pt warm-start
     return cmd
 
 
@@ -191,7 +197,7 @@ def _epochs_done(outname):
         return 0
 
 
-def collect_jobs(sweep, imgsz, epochs, skip_existing, runs_dir="runs"):
+def collect_jobs(sweep, imgsz, epochs, skip_existing, runs_dir="runs", model_order=None):
     """Flatten MODEL_SWEEP into a job list, skipping finished runs and resuming interrupted ones.
 
     A run only counts as finished when results.csv shows it actually reached `epochs` --
@@ -200,6 +206,12 @@ def collect_jobs(sweep, imgsz, epochs, skip_existing, runs_dir="runs"):
     job got cut short (OOM, Colab disconnect) after only a fraction of the run. Anything short
     of `epochs` is queued with `resume=True` (as long as `last.pt` exists) to continue from that
     checkpoint instead of either silently restarting from epoch 0 or being skipped forever.
+
+    Args:
+        model_order: Optional list of model prefixes (e.g. from `--models`, in the order the
+            user typed them) giving the launch priority instead of the default NOSPPF-first/
+            COMBO-last tiers -- lets a single-GPU run work through a short, specific list in the
+            exact order asked for. A prefix not in the list sorts after every prefix that is.
     """
     jobs = []
     for dataset in sweep:
@@ -239,21 +251,26 @@ def collect_jobs(sweep, imgsz, epochs, skip_existing, runs_dir="runs"):
     # keep their original MODEL_SWEEP order.
     def priority(j):
         name = j["name"]
-        tier = 0 if name.startswith("Y11NOSPPF") else 2 if name.startswith("Y11COMBO") else 1
+        if model_order is not None:
+            prefix = name.split("-")[0]
+            tier = model_order.index(prefix) if prefix in model_order else len(model_order)
+        else:
+            tier = 0 if name.startswith("Y11NOSPPF") else 2 if name.startswith("Y11COMBO") else 1
         return (tier, not j["resume"])
 
     jobs.sort(key=priority)
     return jobs
 
 
-def run_job(job, epochs, imgsz, gpu_id, dry_run, nice=None, gpu_mem_frac=None, batch=16):
+def run_job(job, epochs, imgsz, gpu_id, dry_run, nice=None, gpu_mem_frac=None, batch=16, pretrained=True):
     """Run one job pinned to `gpu_id`, logging its output to `logs/<name><imgsz>.log`.
 
     Returns True on success (or in dry-run mode), False if the subprocess failed.
     """
     version = yolo_version(job["name"])
     cmd = build_command(
-        job["model_yaml"], job["data_yaml"], job["outname"], epochs, imgsz, version, nice, gpu_mem_frac, job["resume"], batch
+        job["model_yaml"], job["data_yaml"], job["outname"], epochs, imgsz, version, nice, gpu_mem_frac, job["resume"],
+        batch, pretrained,
     )
     tag = f"{job['name']} ({job['dataset_name']})"
     print(f"[GPU {gpu_id}] démarre {tag}: {' '.join(cmd)}")
@@ -273,7 +290,10 @@ def run_job(job, epochs, imgsz, gpu_id, dry_run, nice=None, gpu_mem_frac=None, b
     return ok
 
 
-def run_sweep(sweep, epochs, imgsz, gpu_ids, skip_existing=True, dry_run=False, nice=None, gpu_mem_frac=None, runs_dir="runs", batch=16):
+def run_sweep(
+    sweep, epochs, imgsz, gpu_ids, skip_existing=True, dry_run=False, nice=None, gpu_mem_frac=None, runs_dir="runs",
+    batch=16, pretrained=True, model_order=None,
+):
     """Run every (dataset, architecture) pair in `sweep`, spread across `gpu_ids`.
 
     One worker thread per GPU pulls jobs from a shared queue (so a GPU that finishes
@@ -294,11 +314,17 @@ def run_sweep(sweep, epochs, imgsz, gpu_ids, skip_existing=True, dry_run=False, 
         batch: Batch size for every run in this sweep (default: 16; lower it, e.g. 8 or 4, if a
             run OOMs -- this is most likely to matter at imgsz=1280, especially for the heavier
             architectures like COMBO).
+        pretrained: Warm-start every run from yolo11n.pt/yolo12n.pt (default: True). Set False to
+            train from random initialization instead -- an ablation for how much of a reported
+            gain is architecture vs. the transfer-learning head start every other sweep gets.
+            Needs a separate `runs_dir` (scratch training is much slower to converge, so its
+            results.csv isn't comparable to a fine-tuned run at the same epoch count) and
+            typically a much larger `epochs` budget.
 
     Returns:
         List of names whose run failed (non-zero exit code).
     """
-    jobs = collect_jobs(sweep, imgsz, epochs, skip_existing, runs_dir)
+    jobs = collect_jobs(sweep, imgsz, epochs, skip_existing, runs_dir, model_order)
     if not jobs:
         print("Rien à exécuter.")
         return []
@@ -317,7 +343,7 @@ def run_sweep(sweep, epochs, imgsz, gpu_ids, skip_existing=True, dry_run=False, 
             except queue.Empty:
                 return
             try:
-                if not run_job(job, epochs, imgsz, gpu_id, dry_run, nice, gpu_mem_frac, batch):
+                if not run_job(job, epochs, imgsz, gpu_id, dry_run, nice, gpu_mem_frac, batch, pretrained):
                     with lock:
                         failures.append(job["name"])
             finally:
@@ -407,6 +433,13 @@ if __name__ == "__main__":
         help="Dossier (relatif à la racine du repo) où lire/écrire les <name><imgsz>/ (défaut: runs). "
         "Utile pour reprendre un lot séparé, ex: 'runs-vincent' pour les runs imgsz=1280.",
     )
+    parser.add_argument(
+        "--scratch", action="store_true",
+        help="Entraîne à partir de poids aléatoires (pas de yolo11n.pt/yolo12n.pt) au lieu du fine-tuning "
+        "par défaut -- ablation pour isoler ce qui vient de l'architecture vs. du transfer learning. "
+        "Utiliser --runs-dir pour écrire dans un dossier séparé (ex: runs-scratch), pas comparable "
+        "epoch pour epoch avec un run fine-tuné.",
+    )
     args = parser.parse_args()
 
     gpu_ids = [int(g) for g in args.gpus.split(",")] if args.gpus else detect_free_gpus(args.max_gpu_util, args.min_free_mem_mb)
@@ -420,13 +453,15 @@ if __name__ == "__main__":
         sweep = [d for d in MODEL_SWEEP if d["dataset_name"] in wanted]
         print(f"Datasets sélectionnés: {[d['dataset_name'] for d in sweep]}")
 
+    model_order = None
     if args.models:
-        wanted_models = set(args.models.split(","))
+        model_order = args.models.split(",")  # order as typed: becomes the launch priority
+        wanted_models = set(model_order)
         sweep = [
             {**d, "folder_model": {n: y for n, y in d["folder_model"].items() if n.split("-")[0] in wanted_models}}
             for d in sweep
         ]
-        print(f"Modèles sélectionnés: {sorted(wanted_models)}")
+        print(f"Modèles sélectionnés (ordre de lancement): {model_order}")
 
     failed = run_sweep(
         sweep,
@@ -439,6 +474,8 @@ if __name__ == "__main__":
         gpu_mem_frac=args.gpu_mem_frac,
         runs_dir=args.runs_dir,
         batch=args.batch,
+        model_order=model_order,
+        pretrained=not args.scratch,
     )
 
     if not args.dry_run and not args.no_zip:

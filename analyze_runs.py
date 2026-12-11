@@ -57,6 +57,32 @@ def parse_run_name(folder_name):
     return model, dataset, int(imgsz)
 
 
+def fix_resumed_epoch(df, folder):
+    """Make `epoch` keep climbing across a resume instead of restarting at 0.
+
+    Ultralytics restarts its epoch counter at 0 on a resume whose checkpoint couldn't be
+    restored as a genuine optimizer/epoch-state resume (e.g. a run that already reached its
+    full epoch target has its `last.pt` optimizer stripped, so a later `-resume` silently
+    falls back to a fresh run on top of the learned weights -- see `fix_resumed_time` for the
+    same boundary in the time column). Left as-is, the x-axis folds back on itself (two
+    epoch-1's) instead of reading as one continued run. Fix: whenever `epoch` drops versus
+    the previous row (a resume boundary), shift every row from there on so the series keeps
+    climbing (... 49, 50, 51, 52, ...) across the whole run.
+    """
+    epoch = df["epoch"].tolist()
+    offset = 0
+    fixed = []
+    resumes = 0
+    for i, e in enumerate(epoch):
+        if i > 0 and e <= epoch[i - 1]:
+            offset += epoch[i - 1] + 1
+            resumes += 1
+        fixed.append(e + offset)
+    if resumes:
+        print(f"[fix] {folder}: {resumes} reprise(s) détectée(s), epochs renumérotées en continu (jusqu'à {fixed[-1] + 1}).")
+    df["epoch"] = fixed
+
+
 def fix_resumed_time(df, folder):
     """Make `time` keep climbing across a resume instead of dropping back to ~0.
 
@@ -94,6 +120,8 @@ def load_runs(runs_dir, datasets=None, models=None):
         df.columns = [c.strip() for c in df.columns]
         if df.empty:
             continue
+        if "epoch" in df.columns:
+            fix_resumed_epoch(df, folder)
         if "time" in df.columns:
             fix_resumed_time(df, folder)
         runs[folder] = {"model": model, "dataset": dataset, "imgsz": imgsz, "df": df}
