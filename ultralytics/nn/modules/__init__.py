@@ -119,6 +119,7 @@ from .gl_cab_ccp import GL_PSWCA
 from .sppfcspc_cbam import SPPFCSPC_CBAM
 from .sppf_ass import SPPF_ASS
 from .soft_sppf import LogSumExpPool2d, SoftSPPF
+from .csa import CSA, CSA_Bottleneck, C3k2_CSA, CSA_SPPF
 
 __all__ = (
     "AIFI",
@@ -213,4 +214,5 @@ __all__ = (
     "SimAM", "BottleneckSimAM", "C3kSimAM", "FlexSimAM", "CARAFEFast","SACConv","GL_CAB_PSA","PWCConv",
     "C3k2_MSD", "PSWCA", "IAFM","GL_PSWCA","SPPFCSPC_CBAM","SPPF_ASS",
     "LogSumExpPool2d", "SoftSPPF",
+    "CSA", "CSA_Bottleneck", "C3k2_CSA", "CSA_SPPF",
 )
