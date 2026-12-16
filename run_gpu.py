@@ -70,6 +70,7 @@ MODEL_SWEEP = [
             "Y11SOFTSPPFA-MVA": "ultralytics/cfg/models/11/yolo11-soft-sppf-adapt.yaml",
             "Y11SPPFASS-MVA": "ultralytics/cfg/models/11/yolo11-sppf-ass.yaml",
             "Y11PC-MVA": "ultralytics/cfg/models/11/yolo11-pc.yaml",
+            "Y11CCPGLMSD-MVA": "ultralytics/cfg/models/11/yolo11-ccp-glmsd.yaml",
         },
     },
     {
@@ -90,6 +91,7 @@ MODEL_SWEEP = [
             "Y11SOFTSPPFA-DT": "ultralytics/cfg/models/11/yolo11-soft-sppf-adapt.yaml",
             "Y11SPPFASS-DT": "ultralytics/cfg/models/11/yolo11-sppf-ass.yaml",
             "Y11PC-DT": "ultralytics/cfg/models/11/yolo11-pc.yaml",
+            "Y11CCPGLMSD-DT": "ultralytics/cfg/models/11/yolo11-ccp-glmsd.yaml",
         },
     },
     {
@@ -110,6 +112,7 @@ MODEL_SWEEP = [
             "Y11SOFTSPPFA-VD": "ultralytics/cfg/models/11/yolo11-soft-sppf-adapt.yaml",
             "Y11SPPFASS-VD": "ultralytics/cfg/models/11/yolo11-sppf-ass.yaml",
             "Y11PC-VD": "ultralytics/cfg/models/11/yolo11-pc.yaml",
+            "Y11CCPGLMSD-VD": "ultralytics/cfg/models/11/yolo11-ccp-glmsd.yaml",
         },
     },
 ]
@@ -432,7 +435,7 @@ if __name__ == "__main__":
         "--models", type=str, default=None,
         help="Filtre par préfixe de modèle séparés par des virgules (ex: 'Y11,Y12,Y11T' pour prioriser les "
         "baselines + TOSA). Préfixes valides: Y11, Y12, Y11NOSPPF, Y11GL, Y11GLCCP, Y11CCP, Y11CCPSCC, Y11SCC, Y11T, "
-        "Y11COMBO, Y11SOFTSPPF, Y11SOFTSPPFA, Y11SPPFASS, Y11PC. Défaut: tous.",
+        "Y11COMBO, Y11SOFTSPPF, Y11SOFTSPPFA, Y11SPPFASS, Y11PC, Y11CCPGLMSD. Défaut: tous.",
     )
     parser.add_argument(
         "--runs-dir", type=str, default="runs",

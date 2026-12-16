@@ -83,6 +83,7 @@ from ultralytics.nn.modules import (
     SimAM, BottleneckSimAM, C3kSimAM,FlexSimAM, CARAFEFast,S2DResConv,SACConv,GL_CAB_PSA,PWCConv,
     C3k2_MSD, PSWCA, IAFM, GL_PSWCA, SPPFCSPC_CBAM, SPPF_ASS, SoftSPPF,
     CSA, CSA_Bottleneck, C3k2_CSA, CSA_SPPF,
+    GLMultiScaleDilatedModule, C3k2_GLMSD,
 )
 from ultralytics.utils import DEFAULT_CFG_DICT, LOGGER, WINDOWS, YAML, colorstr, emojis
 from ultralytics.utils.checks import check_requirements, check_suffix, check_yaml
@@ -1626,6 +1627,7 @@ def parse_model(d, ch, verbose=True):
             AdaptA2C2f,SimAM, BottleneckSimAM, C3kSimAM,FlexSimAM, S2DResConv,SACConv,GL_CAB_PSA,PWCConv,
             C3k2_MSD, PSWCA,GL_PSWCA,SPPFCSPC_CBAM,SPPF_ASS,SoftSPPF,
             C3k2_CSA, CSA_SPPF,
+            C3k2_GLMSD,
         }
     )
     repeat_modules = frozenset(  # modules with 'repeat' arguments
@@ -1652,6 +1654,7 @@ def parse_model(d, ch, verbose=True):
             AdaptA2C2f,SimAM, BottleneckSimAM, C3kSimAM,FlexSimAM, S2DResConv,SACConv,GL_CAB_PSA,PWCConv,
             C3k2_MSD,GL_PSWCA,
             C3k2_CSA,
+            C3k2_GLMSD,
         }
     )
     for i, (f, n, m, args) in enumerate(d["backbone"] + d["head"]):  # from, number, module, args
