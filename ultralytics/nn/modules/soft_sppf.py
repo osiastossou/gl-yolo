@@ -124,7 +124,9 @@ class LogSumExpPool2d(nn.Module):
         b, c = x.shape[0], x.shape[1]
         patches, m_flat, mask, h_out, w_out = self._unfold(x)
         tau = self._tau(patches, mask)
-        out = tau * torch.log(torch.mean(torch.exp((patches - m_flat) / tau), dim=2)) + m_flat.squeeze(2)
+        lse = torch.log(torch.mean(torch.exp((patches - m_flat) / tau), dim=2))  # (b, c, h_out*w_out)
+        tau_flat = tau.squeeze(2) if self.adaptive_tau else tau  # match lse's rank in adaptive mode
+        out = tau_flat * lse + m_flat.squeeze(2)
         return out.reshape(b, c, h_out, w_out)
 
     def window_weights(self, x: torch.Tensor) -> torch.Tensor:
