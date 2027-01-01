@@ -71,6 +71,8 @@ MODEL_SWEEP = [
             "Y11SPPFASS-MVA": "ultralytics/cfg/models/11/yolo11-sppf-ass.yaml",
             "Y11PC-MVA": "ultralytics/cfg/models/11/yolo11-pc.yaml",
             "Y11CCPGLMSD-MVA": "ultralytics/cfg/models/11/yolo11-ccp-glmsd.yaml",
+            "Y11CCPREF-MVA": "ultralytics/cfg/models/11/yolo11-ccp-paper.yaml",
+            "Y11GLCCPREF-MVA": "ultralytics/cfg/models/11/yolo11-gl-ccp-paper.yaml",
         },
     },
     {
@@ -92,6 +94,8 @@ MODEL_SWEEP = [
             "Y11SPPFASS-DT": "ultralytics/cfg/models/11/yolo11-sppf-ass.yaml",
             "Y11PC-DT": "ultralytics/cfg/models/11/yolo11-pc.yaml",
             "Y11CCPGLMSD-DT": "ultralytics/cfg/models/11/yolo11-ccp-glmsd.yaml",
+            "Y11CCPREF-DT": "ultralytics/cfg/models/11/yolo11-ccp-paper.yaml",
+            "Y11GLCCPREF-DT": "ultralytics/cfg/models/11/yolo11-gl-ccp-paper.yaml",
         },
     },
     {
@@ -113,6 +117,8 @@ MODEL_SWEEP = [
             "Y11SPPFASS-VD": "ultralytics/cfg/models/11/yolo11-sppf-ass.yaml",
             "Y11PC-VD": "ultralytics/cfg/models/11/yolo11-pc.yaml",
             "Y11CCPGLMSD-VD": "ultralytics/cfg/models/11/yolo11-ccp-glmsd.yaml",
+            "Y11CCPREF-VD": "ultralytics/cfg/models/11/yolo11-ccp-paper.yaml",
+            "Y11GLCCPREF-VD": "ultralytics/cfg/models/11/yolo11-gl-ccp-paper.yaml",
         },
     },
 ]
@@ -435,7 +441,7 @@ if __name__ == "__main__":
         "--models", type=str, default=None,
         help="Filtre par préfixe de modèle séparés par des virgules (ex: 'Y11,Y12,Y11T' pour prioriser les "
         "baselines + TOSA). Préfixes valides: Y11, Y12, Y11NOSPPF, Y11GL, Y11GLCCP, Y11CCP, Y11CCPSCC, Y11SCC, Y11T, "
-        "Y11COMBO, Y11SOFTSPPF, Y11SOFTSPPFA, Y11SPPFASS, Y11PC, Y11CCPGLMSD. Défaut: tous.",
+        "Y11COMBO, Y11SOFTSPPF, Y11SOFTSPPFA, Y11SPPFASS, Y11PC, Y11CCPGLMSD, Y11CCPREF, Y11GLCCPREF. Défaut: tous.",
     )
     parser.add_argument(
         "--runs-dir", type=str, default="runs",

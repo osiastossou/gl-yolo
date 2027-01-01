@@ -115,6 +115,7 @@ from .pwc_conv import PWCConv
 from .pooling import LearnableLPPool2d
 from .tosa import TOSA, AvgPoolDWConv
 from .ccp import C3k2_MSD, PSWCA, IAFM
+from .ccp_paper import DRB, C3k2_MSDRep, PSWCA_Seq, IAFM_SE
 from .gl_cab_ccp import GL_PSWCA, GLMultiScaleDilatedModule, C3k2_GLMSD
 from .sppfcspc_cbam import SPPFCSPC_CBAM
 from .sppf_ass import SPPF_ASS
@@ -214,5 +215,6 @@ __all__ = (
     "SimAM", "BottleneckSimAM", "C3kSimAM", "FlexSimAM", "CARAFEFast","SACConv","GL_CAB_PSA","PWCConv",
     "C3k2_MSD", "PSWCA", "IAFM","GL_PSWCA","GLMultiScaleDilatedModule","C3k2_GLMSD","SPPFCSPC_CBAM","SPPF_ASS",
     "LogSumExpPool2d", "SoftSPPF",
+    "DRB", "C3k2_MSDRep", "PSWCA_Seq", "IAFM_SE",
     "CSA", "CSA_Bottleneck", "C3k2_CSA", "CSA_SPPF",
 )

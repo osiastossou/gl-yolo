@@ -84,6 +84,7 @@ from ultralytics.nn.modules import (
     C3k2_MSD, PSWCA, IAFM, GL_PSWCA, SPPFCSPC_CBAM, SPPF_ASS, SoftSPPF,
     CSA, CSA_Bottleneck, C3k2_CSA, CSA_SPPF,
     GLMultiScaleDilatedModule, C3k2_GLMSD,
+    DRB, C3k2_MSDRep, PSWCA_Seq, IAFM_SE,
 )
 from ultralytics.utils import DEFAULT_CFG_DICT, LOGGER, WINDOWS, YAML, colorstr, emojis
 from ultralytics.utils.checks import check_requirements, check_suffix, check_yaml
@@ -260,6 +261,8 @@ class BaseModel(torch.nn.Module):
                 if isinstance(m, RepVGGDW):
                     m.fuse()
                     m.forward = m.forward_fuse
+                if isinstance(m, DRB):
+                    m.fuse()
                 if isinstance(m, Detect) and getattr(m, "end2end", False):
                     m.fuse()  # remove one2many head
             self.info(verbose=verbose)
@@ -1628,6 +1631,7 @@ def parse_model(d, ch, verbose=True):
             C3k2_MSD, PSWCA,GL_PSWCA,SPPFCSPC_CBAM,SPPF_ASS,SoftSPPF,
             C3k2_CSA, CSA_SPPF,
             C3k2_GLMSD,
+            C3k2_MSDRep, PSWCA_Seq,
         }
     )
     repeat_modules = frozenset(  # modules with 'repeat' arguments
@@ -1655,6 +1659,7 @@ def parse_model(d, ch, verbose=True):
             C3k2_MSD,GL_PSWCA,
             C3k2_CSA,
             C3k2_GLMSD,
+            C3k2_MSDRep,
         }
     )
     for i, (f, n, m, args) in enumerate(d["backbone"] + d["head"]):  # from, number, module, args
@@ -1682,7 +1687,7 @@ def parse_model(d, ch, verbose=True):
             if m in repeat_modules:
                 args.insert(2, n)  # number of repeats
                 n = 1
-            if m is C3k2:  # for M/L/X sizes
+            if m in {C3k2, C3k2_MSDRep}:  # for M/L/X sizes; also selects YOLO11's Detect head
                 legacy = False
                 if scale in "mlx":
                     args[3] = True
@@ -1716,6 +1721,9 @@ def parse_model(d, ch, verbose=True):
             c1, c2_skip = ch[f[0]], ch[f[1]]
             args = [c1, c2_skip]
             c2 = c1
+        elif m is IAFM_SE:
+            args = [ch[f[0]], ch[f[1]]]
+            c2 = 2 * ch[f[1]]
         elif m in frozenset(
             {
                 Detect,
